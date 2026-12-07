@@ -21,7 +21,8 @@ Candela is a cross-platform desktop trading terminal being developed primarily i
 ├── docs/
 │   ├── architecture/        # System boundaries and architecture
 │   ├── decisions/           # Architecture Decision Records
-│   └── development/         # Setup and contributor workflows
+│   ├── development/         # Setup and contributor workflows
+│   └── research/            # Dependency and platform evaluations
 ├── Cargo.toml               # Cargo workspace
 ├── rust-toolchain.toml      # Stable Rust + quality components
 └── README.md
@@ -47,11 +48,12 @@ cargo run -p candela-app
 
 ## Documentation
 
-- [Initial roadmap](docs/roadmap.md)
-
 - [Architecture overview](docs/architecture/overview.md)
 - [Development setup](docs/development/setup.md)
+- [Initial roadmap](docs/roadmap.md)
+- [GPUI dependency evaluation](docs/research/gpui-evaluation.md)
 - [ADR-0001: Initial workspace boundaries](docs/decisions/0001-workspace-boundaries.md)
+- [ADR-0002: GPUI dependency policy](docs/decisions/0002-gpui-dependency-policy.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 
