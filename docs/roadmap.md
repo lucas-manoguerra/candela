@@ -2,12 +2,13 @@
 
 This roadmap is directional. Work will be split into small issues and pull requests with explicit acceptance criteria.
 
-1. **Foundation:** workspace, architecture boundaries, CI, documentation, and licensing decision.
-2. **Desktop shell:** validate and integrate the supported GPUI release and establish application lifecycle and window composition.
-3. **Core application model:** define domain boundaries for instruments, watchlists, layouts, and user preferences.
-4. **Chart integration:** consume the independently versioned `candela-chart` library through a narrow adapter.
-5. **Market data:** provider interfaces, streaming lifecycle, normalization, and resilient error handling.
-6. **Trading workflows:** introduce account, order, and execution capabilities only with explicit safety and correctness requirements.
-7. **Hardening:** profiling, accessibility, platform validation, observability, security review, and release automation.
+1. **Foundation and product scope:** confirm licensing, define product boundaries, and maintain a capability inventory for the trading terminal and charting experience.
+2. **Desktop framework integration:** adopt the official GPUI dependency path after its standalone workspace/release is usable, or approve a pinned-revision proof of concept with measured build and platform costs.
+3. **Desktop shell:** establish application lifecycle, window composition, docking/layout contracts, input routing, and theme foundations.
+4. **Core application model:** define domain boundaries for instruments, watchlists, chart layouts, user preferences, and workspace state.
+5. **Chart integration:** consume the independently versioned `candela-chart` library through a narrow adapter.
+6. **Market data:** provider interfaces, streaming lifecycle, normalization, historical loading, and resilient error handling.
+7. **Trading workflows:** introduce account, order, and execution capabilities only with explicit safety, correctness, and audit requirements.
+8. **Hardening:** profiling, accessibility, platform validation, observability, security review, and release automation.
 
 This roadmap does not imply that any listed capability is implemented. Each milestone requires design, tests, and documentation before release.
