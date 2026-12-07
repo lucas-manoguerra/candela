@@ -36,6 +36,10 @@ The workspace intentionally starts with one crate. New crates will be added when
 - Git.
 - Windows 10/11 for the initial local development workflow. The product architecture is intended to remain multiplatform.
 
+## Runtime diagnostics
+
+The desktop executable initializes structured logging through `tracing-subscriber`. Set `$env:RUST_LOG="debug"` in PowerShell to enable debug-level diagnostics; the default filter is `info`.
+
 ## Build and test
 
 ```powershell
@@ -55,6 +59,7 @@ cargo run -p candela-app
 - [Supercharts capability matrix](docs/product/supercharts-capability-matrix.md)
 - [ADR-0001: Initial workspace boundaries](docs/decisions/0001-workspace-boundaries.md)
 - [ADR-0002: GPUI dependency policy](docs/decisions/0002-gpui-dependency-policy.md)
+- [ADR-0003: Error handling and observability](docs/decisions/0003-error-handling-and-observability.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 ## Related project
