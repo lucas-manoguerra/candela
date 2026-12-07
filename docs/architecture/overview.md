@@ -18,6 +18,10 @@ The workspace intentionally starts with one crate. Additional crates will be int
 
 The application composition root may depend on core capabilities and infrastructure adapters. Domain rules must not depend on GPUI, network clients, persistence implementations, or platform-specific APIs. External integrations should be isolated behind small interfaces owned by the consuming domain.
 
+## Error handling and observability
+
+The executable composition root owns the global `tracing-subscriber` setup and uses `anyhow` for startup/workflow error context. Reusable domain APIs retain concrete error types (typically derived with `thiserror`). Libraries must never install a global subscriber. See [ADR-0002](../decisions/0002-error-handling-and-observability.md).
+
 ## Current status
 
 This is a compiling workspace bootstrap, not a functional trading terminal. GPUI integration, market-data providers, persistence, order routing, and chart integration are intentionally not represented by placeholder implementations. Each will be introduced through a focused design and tested change.
