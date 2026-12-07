@@ -13,23 +13,23 @@ Candela is a cross-platform desktop trading terminal being developed primarily i
 
 ## Repository layout
 
-```text
+~~~text
 .
-├── .github/                 # CI and pull-request conventions
-├── crates/
-│   └── candela-app/         # Application composition root
-├── docs/
-│   ├── architecture/        # System boundaries and architecture
-│   ├── decisions/           # Architecture Decision Records
-│   ├── development/         # Setup and contributor workflows
-│   └── research/            # Dependency and platform evaluations
-├── Cargo.toml               # Cargo workspace
-├── rust-toolchain.toml      # Stable Rust + quality components
-└── README.md
-```
+|-- .github/
+|-- crates/
+|   |-- candela-app/
+|-- docs/
+|   |-- architecture/
+|   |-- decisions/
+|   |-- development/
+|   |-- research/
+|   |-- product/
+|-- Cargo.toml
+|-- rust-toolchain.toml
+|-- README.md
+~~~
 
 The workspace intentionally starts with one crate. New crates will be added when a responsibility and dependency boundary are clear, rather than creating empty placeholder packages.
-
 ## Requirements
 
 - Stable Rust (see `rust-toolchain.toml`).
@@ -52,11 +52,11 @@ cargo run -p candela-app
 - [Development setup](docs/development/setup.md)
 - [Initial roadmap](docs/roadmap.md)
 - [GPUI dependency evaluation](docs/research/gpui-evaluation.md)
+- [Supercharts capability matrix](docs/product/supercharts-capability-matrix.md)
 - [ADR-0001: Initial workspace boundaries](docs/decisions/0001-workspace-boundaries.md)
 - [ADR-0002: GPUI dependency policy](docs/decisions/0002-gpui-dependency-policy.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
-
 ## Related project
 
 The native charting engine is developed independently in [`candela-chart`](https://github.com/lucas-manoguerra/candela-chart).
