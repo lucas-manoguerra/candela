@@ -1,5 +1,64 @@
-﻿# Candela Desktop
+# Candela
 
-Bootstrap repository. The project foundation, architecture, development workflow, and documentation are being established on a dedicated feature branch before the first pull request.
+Candela is a cross-platform desktop trading terminal being developed primarily in Rust, with GPUI as the intended desktop UI framework.
 
-See the project documentation on the main branch once the foundation pull request is merged.
+> **Status:** early development. This repository currently contains the workspace foundation only; it is not yet a usable trading application.
+
+## Project goals
+
+- A responsive desktop trading experience with professional charting and market workflows.
+- Clear boundaries between application composition, domain behavior, UI, and external integrations.
+- Safe, maintainable Rust with explicit error handling and minimal unnecessary dependencies.
+- Independent evolution of the native `candela-chart` library.
+
+## Repository layout
+
+```text
+.
+├── .github/                 # CI and pull-request conventions
+├── crates/
+│   └── candela-app/         # Application composition root
+├── docs/
+│   ├── architecture/        # System boundaries and architecture
+│   ├── decisions/           # Architecture Decision Records
+│   └── development/         # Setup and contributor workflows
+├── Cargo.toml               # Cargo workspace
+├── rust-toolchain.toml      # Stable Rust + quality components
+└── README.md
+```
+
+The workspace intentionally starts with one crate. New crates will be added when a responsibility and dependency boundary are clear, rather than creating empty placeholder packages.
+
+## Requirements
+
+- Stable Rust (see `rust-toolchain.toml`).
+- Git.
+- Windows 10/11 for the initial local development workflow. The product architecture is intended to remain multiplatform.
+
+## Build and test
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo check --workspace --all-targets --all-features
+cargo test --workspace --all-targets --all-features
+cargo run -p candela-app
+```
+
+## Documentation
+
+- [Initial roadmap](docs/roadmap.md)
+
+- [Architecture overview](docs/architecture/overview.md)
+- [Development setup](docs/development/setup.md)
+- [ADR-0001: Initial workspace boundaries](docs/decisions/0001-workspace-boundaries.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+
+## Related project
+
+The native charting engine is developed independently in [`candela-chart`](https://github.com/lucas-manoguerra/candela-chart).
+
+## License
+
+No license has been selected yet. Until a license is approved and added, all rights are reserved; public visibility does not grant permission to reuse this code.
