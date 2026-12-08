@@ -14,6 +14,7 @@ mod stream_aggregation;
 mod trade;
 mod trade_event;
 mod trade_ledger;
+mod trade_projection;
 mod trade_series;
 mod volume;
 
@@ -39,6 +40,9 @@ pub use trade_event::{
 pub use trade_ledger::{
     MarketTradeLedger, MarketTradeLedgerDisposition, MarketTradeLedgerError,
     MarketTradeLedgerUpdate,
+};
+pub use trade_projection::{
+    MarketTradeProjection, MarketTradeProjectionError, MarketTradeProjectionUpdate,
 };
 pub use trade_series::{MarketTradeSeries, MarketTradeSeriesError, MarketTradeUpdateOutcome};
 pub use volume::{Volume, VolumeError};

@@ -18,7 +18,7 @@ ADR-0019 defines canonical trade identity, source-scoped external identity, mono
 - Apply each event transactionally. Validate revision/lifecycle/source constraints, derive the prospective active trades, reject duplicate `(timestamp, sequence)` keys, and build a valid `MarketTradeSeries` before committing ledger records, source index, and series together. On any error, all observable state remains unchanged.
 - Expose the previous and current active observation in the update result so callers can identify the old and new order keys affected by a correction. A duplicate replay reports `Duplicate` and does not mutate state.
 - Keep event ingestion order deterministic: replay the same normalized event sequence into an empty ledger and it produces the same active series and lifecycle records. The ledger does not sort or reorder incoming revisions on behalf of adapters.
-- Keep this component in-memory and synchronous. Persistence, cross-instrument transactions, provider event-ID deduplication, automatic ID allocation, bar recomputation, and concurrent mutation are out of scope. Callers serialize access to a ledger instance.
+- Keep this component in-memory and synchronous. Persistence, cross-instrument transactions, provider event-ID deduplication, automatic ID allocation, bar recomputation in this ledger, and concurrent mutation are out of scope. A separate `MarketTradeProjection` composes the ledger with a transactional OHLCV materialization under ADR-0021. Callers serialize access to a ledger instance.
 - Do not add dependencies or change the append-only streaming aggregator.
 
 ## Consequences
@@ -28,7 +28,7 @@ ADR-0019 defines canonical trade identity, source-scoped external identity, mono
 - Cancelled trades disappear from the active series while their tombstones prevent stale replay or accidental resurrection.
 - Exact duplicate events can be safely replayed. Stale and conflicting revisions are distinguishable errors.
 - Rebuilding the ordered series for each accepted event is O(n log n) in the current implementation. This favors a small, auditable correctness boundary. An indexed incremental structure or persistent journal requires profiling and a separate design before adoption.
-- The resulting series is suitable as input to batch aggregation. The existing append-only stream aggregator is not modified; callers must rebuild affected bars through batch aggregation until a correction-aware bar engine is designed.
+- The resulting series is suitable as input to batch aggregation. The existing append-only stream aggregator is not modified; callers may use `MarketTradeProjection` (ADR-0021) to rebuild the complete bar materialization transactionally after lifecycle changes.
 
 ## Validation
 
