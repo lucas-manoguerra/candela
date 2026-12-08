@@ -37,7 +37,7 @@ The `candela-domain` crate currently provides:
 - Instrument identity and listing primitives (`InstrumentId`, `Symbol`, `VenueId`, and `Instrument`).
 - Time-based aggregation intervals (`Timeframe`, `FixedInterval`, `CalendarInterval`, and `CalendarUnit`). Fixed intervals represent elapsed durations; calendar intervals preserve calendar units and defer timezone/session alignment to a dedicated market-calendar policy.
 - Exact financial values (`Price`, `Volume`, `Ohlc`, and `Ohlcv`) use decimal arithmetic for domain values. Prices may be negative; volume is non-negative and checked when added. Explicit `to_f64_lossy` conversions are reserved for presentation adapters and must not feed back into financial calculations.
-- Timestamped market bars (`MarketTimestamp`, `BarTime`, and `MarketBar`) distinguish absolute UTC instants from local trading dates. Date-only coordinates are never implicitly converted to midnight in a timezone.
+- Timestamped market bars (`MarketTimestamp`, `BarTime`, `MarketBar`, and `MarketBarSeries`) distinguish absolute UTC instants from local trading dates and enforce ordered, homogeneous time-series membership. Date-only coordinates are never implicitly converted to midnight in a timezone.
 - Timezone-aware recurring sessions (`TimeZoneId`, `LocalTime`, `TradingDays`, and `SessionTemplate`). Session boundaries are resolved for concrete dates with explicit daylight-saving disambiguation; overnight and full-day sessions are supported.
 - Weekly market calendars (`MarketCalendar`) compose multiple session templates in one timezone, reject recurring overlaps (including overnight and week-boundary conflicts), and resolve each trading date into UTC-ordered session intervals. Date-specific overrides (`TradingDate`, `MarketDateOverride`, and `OverrideSession`) support full-day closures and replacement schedules for delayed opens, early closes, and exceptional sessions. `period_containing` aligns calendar intervals to stable local civil-date ranges (ISO Monday weeks; epoch-anchored day, month, quarter, and year groups); callers resolve actual open sessions separately. `TradingPeriod::dates` lazily iterates the half-open range without allocating a date list. `MarketCalendar::sessions_in` lazily resolves effective sessions in that range, applying date overrides and surfacing resolution errors without collecting the entire period.
 - Ordered watchlists (`WatchlistId`, `WatchlistName`, and `Watchlist`) keyed by stable `InstrumentId` values, with duplicate-free membership and explicit display order.
@@ -87,6 +87,7 @@ cargo run -p candela-app
 - [ADR-0011: Lazy market-session period iteration](docs/decisions/0011-lazy-market-session-period-iteration.md)
 - [ADR-0012: Exact decimal financial market values](docs/decisions/0012-exact-decimal-market-values.md)
 - [ADR-0013: Timestamped market bars and separate time domains](docs/decisions/0013-timestamped-market-bars.md)
+- [ADR-0014: Ordered market-bar series contract](docs/decisions/0014-ordered-market-bar-series.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 

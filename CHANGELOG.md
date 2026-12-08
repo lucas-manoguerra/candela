@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add `MarketBarSeries` with timeframe-derived time domains, transactional bulk replacement, latest-bar append/replace, and explicit historical correction insertion.
+
 - Add `MarketTimestamp`, separate UTC timestamp and local trading-date `BarTime` domains, and `MarketBar` composition over exact OHLCV values.
 
 - Add exact decimal `Price`, non-negative `Volume`, validated `Ohlc`, and `Ohlcv` market-data values with checked volume addition and explicitly lossy chart-presentation conversions.

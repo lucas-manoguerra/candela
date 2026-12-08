@@ -64,6 +64,10 @@ Jiff is used internally for Gregorian date validation, IANA timezone lookup, and
 
 `candela-domain::market_data::MarketBar` combines a validated `Ohlcv` value with a `BarTime` that identifies the intraday bar start or the date-only trading-date label. `BarTime::UtcTimestamp` carries a nanosecond-precision absolute `MarketTimestamp`; `BarTime::TradingDate` carries the existing validated local `TradingDate` without assigning a timezone or midnight instant. The domains are only comparable within themselves. `MarketBar` deliberately excludes instrument identity and timeframe, which belong to a containing series, and does not aggregate or reorder data. The future `candela-app` adapter maps these domain coordinates to `candela-chart::TimePoint` without a crate dependency between domain and chart. See [ADR-0013](../decisions/0013-timestamped-market-bars.md).
 
+## Market-bar series
+
+`MarketBarSeries` binds one `InstrumentId` and one `Timeframe` to a strictly ordered `Vec<MarketBar>`. Fixed-duration timeframes require UTC timestamp coordinates; calendar timeframes require local trading-date coordinates. `update_latest` appends newer bars or replaces the current latest bar at the same coordinate, while `update_historical` supports explicit backfills/corrections through binary search and O(n) vector insertion. `replace_all` validates the complete dataset transactionally. The series does not fill gaps or aggregate raw observations. See [ADR-0014](../decisions/0014-ordered-market-bar-series.md).
+
 ## Watchlist model
 
 `candela-domain::watchlist` stores an ordered, duplicate-free sequence of stable `InstrumentId` values. `WatchlistId` is opaque and supplied by the application/persistence boundary; `WatchlistName` is validated and preserved without normalization. Add, remove, move, rename, and exact-permutation reorder operations preserve the model invariants. The domain does not own symbol resolution, persistence, folders, synchronization, or UI behavior. See [ADR-0006](../decisions/0006-watchlist-domain-model.md).
