@@ -13,3 +13,8 @@ pub use providers::binance::spot::{
     BinanceLotSizeFilter, BinanceNotionalFilter, BinanceNotionalFilterKind, BinancePriceFilter,
     BinanceSpotExchangeInfo, BinanceSpotInstrument, BinanceSpotParseError,
 };
+
+pub use providers::binance::um_futures::{
+    BinanceUmContractKind, BinanceUmFuturesExchangeInfo, BinanceUmFuturesInstrument,
+    BinanceUmFuturesParseError, BinanceUmLotSizeFilter, BinanceUmPriceFilter,
+};
