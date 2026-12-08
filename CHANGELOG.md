@@ -4,9 +4,11 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
-- Add an instrument-scoped transactional `MarketTradeLedger` that applies revisioned trade lifecycle events, preserves cancellation tombstones, enforces provider-source identity uniqueness, rejects duplicate active order keys, and atomically publishes the rebuilt ordered trade series. Persistence, provider event deduplication, and bar recomputation remain deferred.
+- Add `MarketTradeProjection`, which stages revisioned trade lifecycle events and rebuilds the full OHLCV materialization before atomically publishing either view. Corrections can move trades between buckets, cancellations remove empty bars, exact replay avoids redundant aggregation, and aggregation failures roll back ledger and bars together.
 
-- Define canonical market-trade identity separately from ordering sequence, optional provider/feed-scoped external identity, non-zero lifecycle revisions, and explicit new/corrected/cancelled event values. The transactional ledger now applies lifecycle changes; correction-aware bar recomputation remains deferred.
+- Add an instrument-scoped transactional `MarketTradeLedger` that applies revisioned trade lifecycle events, preserves cancellation tombstones, enforces provider-source identity uniqueness, rejects duplicate active order keys, and atomically publishes the rebuilt ordered trade series. Persistence and provider event deduplication remain deferred; correction-aware OHLCV materialization is provided by `MarketTradeProjection` (ADR-0021).
+
+- Define canonical market-trade identity separately from ordering sequence, optional provider/feed-scoped external identity, non-zero lifecycle revisions, and explicit new/corrected/cancelled event values. The transactional ledger applies lifecycle changes; `MarketTradeProjection` (ADR-0021) keeps the OHLCV materialization transactionally consistent.
 
 - Add append-only incremental fixed-interval trade aggregation with one open-bar accumulator, ordered trade validation, event-time watermark finalization, explicit stream closure, and bounded memory. Calendar intervals and trade corrections remain deferred.
 
