@@ -1,6 +1,8 @@
 //! Composition of recurring trading sessions and date-specific market overrides.
 
-use jiff::{civil::Date, tz::TimeZone};
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
+
+use crate::market_data::MarketTimestamp;
 use thiserror::Error;
 
 use super::{
@@ -95,6 +97,42 @@ impl MarketCalendar {
     /// Returns the IANA timezone shared by all recurring session templates.
     pub fn timezone(&self) -> &TimeZoneId {
         self.sessions[0].timezone()
+    }
+
+    /// Returns the resolved session containing `timestamp`, if any.
+    ///
+    /// Membership uses the half-open UTC interval `[start, end)`. The lookup
+    /// checks sessions starting on the timestamp local date and the preceding
+    /// local date, so overnight sessions retain their original trading date.
+    pub fn session_containing(
+        &self,
+        timestamp: MarketTimestamp,
+    ) -> Result<Option<ResolvedSession>, MarketCalendarResolutionError> {
+        let timezone = TimeZone::get(self.timezone().as_str())
+            .map_err(|_| SessionResolutionError::TimezoneUnavailable)?;
+        let instant = Timestamp::from_nanosecond(timestamp.as_unix_nanoseconds())
+            .map_err(|_| SessionResolutionError::InvalidTimestamp)?;
+        let local_date = instant.to_zoned_datetime(timezone).date();
+        let mut candidates = self.resolve_on(
+            i32::from(local_date.year()),
+            u32::try_from(local_date.month()).map_err(|_| SessionResolutionError::InvalidDate)?,
+            u32::try_from(local_date.day()).map_err(|_| SessionResolutionError::InvalidDate)?,
+        )?;
+        if let Ok(previous) = local_date.yesterday() {
+            candidates.extend(self.resolve_overnight_on(previous)?);
+        }
+
+        let timestamp_ns = timestamp.as_unix_nanoseconds();
+        let mut containing = None;
+        for session in candidates {
+            if session.start_unix_nanoseconds() <= timestamp_ns
+                && timestamp_ns < session.end_unix_nanoseconds()
+                && containing.replace(session).is_some()
+            {
+                return Err(MarketCalendarResolutionError::OverlappingResolvedSessions);
+            }
+        }
+        Ok(containing)
     }
 
     /// Returns the recurring templates in their original declaration order.
@@ -237,6 +275,44 @@ impl MarketCalendar {
             .filter_map(|(starts_on_date, _, session)| starts_on_date.then_some(session))
             .collect())
     }
+    fn resolve_overnight_on(
+        &self,
+        date: Date,
+    ) -> Result<Vec<ResolvedSession>, MarketCalendarResolutionError> {
+        let requested_date = trading_date(date)?;
+        if let Some(rule) = self.override_for(requested_date) {
+            let timezone = TimeZone::get(self.timezone().as_str())
+                .map_err(|_| SessionResolutionError::TimezoneUnavailable)?;
+            return rule
+                .sessions()
+                .iter()
+                .filter(|session| session.end_day() == SessionEndDay::NextDay)
+                .map(|session| resolve_override(session, date, &timezone).map_err(Into::into))
+                .collect();
+        }
+
+        let weekday = Weekday::from_jiff(date.weekday());
+        self.sessions
+            .iter()
+            .filter(|template| {
+                template.end_day() == SessionEndDay::NextDay
+                    && template.trading_days().contains(weekday)
+            })
+            .map(|template| {
+                template
+                    .resolve_on(
+                        i32::from(date.year()),
+                        u32::try_from(date.month())
+                            .map_err(|_| SessionResolutionError::InvalidDate)?,
+                        u32::try_from(date.day())
+                            .map_err(|_| SessionResolutionError::InvalidDate)?,
+                    )
+                    .map(|session| session.expect("active overnight template resolves"))
+                    .map_err(Into::into)
+            })
+            .collect()
+    }
+
     fn override_for(&self, date: TradingDate) -> Option<&MarketDateOverride> {
         self.date_overrides
             .binary_search_by_key(&date, MarketDateOverride::date)
@@ -314,7 +390,11 @@ fn resolve_override(
     if start >= end {
         return Err(SessionResolutionError::NonPositiveResolvedSession);
     }
-    Ok(ResolvedSession::new(start, end))
+    Ok(ResolvedSession::new(
+        TradingDate::from_civil(date),
+        start,
+        end,
+    ))
 }
 
 fn has_weekly_overlap(sessions: &[SessionTemplate]) -> bool {
