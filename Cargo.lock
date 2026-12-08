@@ -94,6 +94,7 @@ name = "candela-ingestion"
 version = "0.1.0"
 dependencies = [
  "candela-domain",
+ "serde_json",
  "thiserror",
 ]
 
