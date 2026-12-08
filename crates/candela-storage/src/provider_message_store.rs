@@ -6,7 +6,39 @@ use crate::{
     event_codec,
     provider_message::{IngestedTradeDisposition, ProviderMessageKey},
     sqlite_store::read_event_row,
+    trade_sequence_store,
 };
+
+pub(crate) fn existing_event(
+    connection: &Connection,
+    instrument_id: &InstrumentId,
+    key: &ProviderMessageKey,
+) -> Result<Option<MarketTradeEvent>, StorageError> {
+    let existing = connection
+        .query_row(
+            "SELECT e.event_sequence, e.trade_id, e.revision, e.event_kind, e.source_id,
+                    e.external_trade_id, e.timestamp_ns, e.trade_sequence, e.price, e.volume
+             FROM provider_messages AS p
+             JOIN market_trade_events AS e ON e.event_sequence = p.event_sequence
+             WHERE p.instrument_id = ?1 AND p.source_id = ?2 AND p.message_id = ?3",
+            params![
+                instrument_id.as_str(),
+                key.source_id().as_str(),
+                key.message_id().as_str()
+            ],
+            read_event_row,
+        )
+        .optional()?;
+    existing
+        .map(|row| {
+            let sequence = row.sequence;
+            event_codec::decode(row).map_err(|source| StorageError::CorruptEvent {
+                sequence,
+                reason: source.to_string(),
+            })
+        })
+        .transpose()
+}
 
 pub(crate) fn validate(
     connection: &Connection,
@@ -142,6 +174,14 @@ pub(crate) fn append(
         }
         (sequence, IngestedTradeDisposition::DuplicateEvent)
     };
+
+    if disposition == IngestedTradeDisposition::Appended {
+        trade_sequence_store::advance(
+            &transaction,
+            instrument_id,
+            encoded.trade_sequence.as_deref(),
+        )?;
+    }
 
     transaction.execute(
         "INSERT INTO provider_messages (
