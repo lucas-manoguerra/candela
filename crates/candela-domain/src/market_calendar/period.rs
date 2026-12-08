@@ -1,12 +1,14 @@
 //! Calendar-aligned trading periods derived from a market calendar.
 
+use std::iter::FusedIterator;
+
 use jiff::{
     ToSpan, Unit,
     civil::{Date, Weekday as JiffWeekday},
 };
 use thiserror::Error;
 
-use super::{TradingDate, TradingDateError};
+use super::TradingDate;
 use crate::timeframe::{CalendarInterval, CalendarUnit};
 
 /// A half-open range of local trading dates containing a requested date.
@@ -16,7 +18,36 @@ pub struct TradingPeriod {
     end_exclusive: TradingDate,
 }
 
+/// A lazy iterator over the local dates in a [`TradingPeriod`].
+#[derive(Clone, Debug)]
+pub struct TradingDateIter {
+    next: Option<Date>,
+    end_exclusive: Date,
+}
+
+impl Iterator for TradingDateIter {
+    type Item = TradingDate;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let current = self.next?;
+        if current >= self.end_exclusive {
+            self.next = None;
+            return None;
+        }
+        self.next = current.tomorrow().ok();
+        Some(TradingDate::from_civil(current))
+    }
+}
+
+impl FusedIterator for TradingDateIter {}
 impl TradingPeriod {
+    /// Iterates over every local date in this period without allocating a date list.
+    pub fn dates(self) -> TradingDateIter {
+        TradingDateIter {
+            next: Some(self.start.to_civil()),
+            end_exclusive: self.end_exclusive.to_civil(),
+        }
+    }
     /// Returns the first local date included in the period.
     pub const fn start_date(self) -> TradingDate {
         self.start
@@ -55,8 +86,8 @@ pub(super) fn containing_period(
         CalendarUnit::Year => year_period(date, count)?,
     };
     Ok(TradingPeriod {
-        start: TradingDate::from_civil(start)?,
-        end_exclusive: TradingDate::from_civil(end)?,
+        start: TradingDate::from_civil(start),
+        end_exclusive: TradingDate::from_civil(end),
     })
 }
 
@@ -155,11 +186,5 @@ fn weekday_offset(day: JiffWeekday) -> i64 {
         JiffWeekday::Friday => 4,
         JiffWeekday::Saturday => 5,
         JiffWeekday::Sunday => 6,
-    }
-}
-
-impl From<TradingDateError> for TradingPeriodError {
-    fn from(_: TradingDateError) -> Self {
-        Self::DateOutOfRange
     }
 }

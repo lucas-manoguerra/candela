@@ -13,6 +13,7 @@ Chart aggregation needs deterministic period boundaries before it can collect th
 
 - Add `TradingPeriod`, a half-open `[start_date, end_date_exclusive)` range of validated `TradingDate` values.
 - Add `MarketCalendar::period_containing(CalendarInterval, TradingDate)` as the boundary-alignment operation.
+- Expose `TradingPeriod::dates()` as a lazy, fused iterator over the half-open date range; do not allocate all dates eagerly.
 - Anchor one-day intervals at 1970-01-01; multi-day intervals use consecutive groups from that anchor.
 - Anchor week intervals to ISO Monday 1970-01-05; multi-week intervals use consecutive ISO-week groups from that anchor.
 - Anchor month, quarter, and year intervals at January 1970; multipliers are counted in their respective calendar units.
@@ -31,4 +32,4 @@ Chart aggregation needs deterministic period boundaries before it can collect th
 
 ## Validation
 
-Integration tests cover one- and multi-day alignment, dates before the epoch, ISO week boundaries, multi-week alignment, month ends and leap days, quarter boundaries, multi-year alignment, and invariance to session availability.
+Integration tests cover one- and multi-day alignment, dates before the epoch, ISO week boundaries, multi-week alignment, month ends and leap days, quarter boundaries, multi-year alignment, and invariance to session availability, lazy date iteration, and fused end-of-range behavior.

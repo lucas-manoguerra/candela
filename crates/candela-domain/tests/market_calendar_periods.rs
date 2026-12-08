@@ -121,3 +121,31 @@ fn periods_report_typed_errors_when_exclusive_boundary_exceeds_supported_dates()
         Err(TradingPeriodError::DateOutOfRange),
     );
 }
+
+#[test]
+fn trading_period_dates_iterate_lazily_over_the_half_open_range() {
+    let market = calendar();
+    let interval = CalendarInterval::new(1, CalendarUnit::Month).unwrap();
+    let february = market
+        .period_containing(interval, date(2024, 2, 29))
+        .unwrap();
+    let dates: Vec<_> = february.dates().collect();
+
+    assert_eq!(dates.len(), 29);
+    assert_eq!(dates.first(), Some(&date(2024, 2, 1)));
+    assert_eq!(dates.last(), Some(&date(2024, 2, 29)));
+}
+
+#[test]
+fn trading_period_date_iterator_excludes_end_and_is_fused() {
+    let market = calendar();
+    let interval = CalendarInterval::new(1, CalendarUnit::Day).unwrap();
+    let period = market
+        .period_containing(interval, date(2024, 3, 1))
+        .unwrap();
+    let mut dates = period.dates();
+
+    assert_eq!(dates.next(), Some(date(2024, 3, 1)));
+    assert_eq!(dates.next(), None);
+    assert_eq!(dates.next(), None);
+}
