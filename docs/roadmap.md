@@ -20,3 +20,5 @@ Exchange instrument trading rules are now modeled as immutable, listing-scoped s
 Exchange trading-rule snapshots now declare whether order quantities are expressed in base-asset units or contract counts, with an explicit asset-denominated contract size for the latter; see [ADR-0031](decisions/0031-explicit-derivative-order-quantity-denomination.md). This prevents interpreting exchange-specific derivative quantity steps without knowing their unit.
 
 The initial candela-ingestion crate now provides atomic application of provider-normalized instrument discovery batches to MarketCatalog; it stages changes and commits only when the entire batch passes domain consistency checks. Provider transports, payload normalizers, durable metadata history, and deletion reconciliation remain future work; see [ADR-0032](decisions/0032-atomic-provider-neutral-market-discovery.md).
+
+Binance Spot exchangeInfo now has an isolated JSON normalizer that preserves exact price/quantity filters, notional applicability, and provider status. Canonical identity resolution remains intentionally separate; see [ADR-0033](decisions/0033-binance-spot-metadata-normalization.md).
