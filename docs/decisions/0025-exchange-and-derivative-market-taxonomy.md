@@ -13,7 +13,7 @@ Provider API names, instrument symbols, and market-product semantics must not le
 
 - Represent the initial supported venues with the domain `Exchange` enum: Binance, OKX, BingX, LBank, Bitunix, and Bybit. Stable lowercase Candela identifiers are not provider API symbols.
 - Represent the product class as `MarketProduct::Spot` or `MarketProduct::Derivative`.
-- A derivative explicitly carries `ContractKind` (`Perpetual` or `DatedFuture`), `MarginModel` (`Linear` or `Inverse`), `margin_asset`, and `settlement_asset`.
+- A derivative explicitly carries `ContractKind` (`Perpetual` or `DatedFuture` with an exact UTC expiry instant), `MarginModel` (`Linear` or `Inverse`), `margin_asset`, and `settlement_asset`.
 - Model USD-M as a linear derivative whose margin and settlement assets are explicitly identified (commonly USDT or USDC); do not encode `USD-M` as a separate product class. Coin-margined/inverse contracts remain representable without special-case provider enums.
 - Keep provider-native category names, symbol formatting, instrument metadata discovery, and alias mapping inside provider adapters. `AssetCode` is a canonical ASCII ticker; adapters must explicitly normalize aliases before constructing it.
 - Do not infer contract properties from a symbol or exchange name. Missing/unknown provider metadata must remain unresolved at the adapter boundary rather than be guessed.
