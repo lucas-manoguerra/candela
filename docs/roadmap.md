@@ -3,8 +3,8 @@
 This roadmap is directional. Work will be split into small issues and pull requests with explicit acceptance criteria.
 
 1. **Foundation and product scope:** confirm licensing, define product boundaries, and maintain a capability inventory for the trading terminal and charting experience.
-2. **Desktop framework integration:** currently gated. Adopt the official GPUI dependency path only after its standalone repository contains a consumable Cargo workspace and a coordinated release. A pinned Zed-revision proof of concept requires a separate approval and must pass measured repository/build-cost, Windows/Linux, and input/trackpad validation gates.
-3. **Desktop shell:** after framework selection, establish application lifecycle, window composition, docking/layout contracts, input routing, and theme foundations.
+2. **Desktop framework integration:** GPUI is selected. Validate the official published `gpui = 0.2.2` package in an isolated Windows/Linux proof-of-concept before adding it to the production workspace. If the package is insufficient, evaluate an exact pinned Zed revision with measured fetch/build cost. See [ADR-0002](decisions/0002-gpui-dependency-policy.md) and the [GPUI evaluation](research/gpui-evaluation.md).
+3. **Desktop shell:** after the dependency proof passes, establish application lifecycle, window composition, docking/layout contracts, input routing, and theme foundations.
 4. **Core application model:** in progress. The initial instrument identity and listing types are implemented in `candela-domain`. Next, design timeframes/calendar semantics, watchlists, chart layouts, preferences, and workspace state as separate cohesive increments.
 5. **Chart integration:** consume the independently versioned `candela-chart` library through a narrow application-owned adapter; keep chart-domain code independent of GPUI.
 6. **Market data:** provider interfaces, streaming lifecycle, normalization, historical loading, and resilient error handling.

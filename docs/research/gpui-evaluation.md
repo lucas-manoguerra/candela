@@ -1,92 +1,101 @@
 # GPUI dependency evaluation
 
 - Audit date: 2026-12-08
-- Intended UI framework: GPUI from Zed Industries
-- Official standalone project: https://github.com/zed-industries/gpui
-- Upstream source currently used for development: https://github.com/zed-industries/zed
+- Selected framework: GPUI from Zed Industries
 - Official documentation: https://gpui.rs/
+- Upstream source: https://github.com/zed-industries/zed/tree/main/crates/gpui
+- Platform integration source: https://github.com/zed-industries/zed/tree/main/crates/gpui_platform
+- Upstream revision inspected: `bfd215d8096f3d7fbcceb0e3e370b0781bc0bf85`
 
 ## Executive decision
 
-**Do not add GPUI to the production workspace yet.** The newly created official standalone repository is not currently consumable: it contains only a README, with no Cargo manifest, source tree, tags, or releases. The latest published crates.io package remains 0.2.2 from October 2025.
+**GPUI is the selected framework, and its official source and a published official crate both exist. Production integration remains gated on an isolated Windows/Linux proof-of-concept.** The previous audit incorrectly treated the lack of a usable standalone `zed-industries/gpui` repository as evidence that GPUI itself was unavailable. The official website and Zed monorepo are the correct source of truth.
 
-This is a dependency-readiness decision, not a rejection of GPUI. Keep the application bootstrap and application-owned integration boundaries independent of GPUI until the official distribution is usable, or until a separately approved pinned-revision proof of concept meets the gates below.
+The currently published `gpui 0.2.2` package is a candidate for direct integration. The separate upstream `gpui_platform` package is not published on crates.io, despite being present in the Zed workspace and referenced by the current upstream README. The website and package examples also need to be reconciled against the exact selected version.
 
-## Findings
+## Distribution and source findings
 
-### Official standalone repository
+### Official website
 
-The official `zed-industries/gpui` repository is public, but its current main branch has only one commit and a README stating that the project will be available in a few weeks. It does not currently contain:
+[gpui.rs](https://gpui.rs/) describes GPUI as a fast, hybrid immediate/retained, GPU-accelerated Rust UI framework from the creators of Zed and Delta. It links its core documentation and API source to the Zed repository. The site's example uses `Application::new()`.
 
-- A `Cargo.toml` or Cargo workspace.
-- Rust source code or platform backend crates.
-- Published tags or GitHub releases.
-- A standalone dependency and platform-feature contract.
+The site states that GPUI remains tied to Zed for the near future. Therefore, `gpui.rs` is the official documentation entry point, not proof of an independent Cargo distribution.
 
-The standalone repository therefore cannot yet serve as a Cargo dependency.
+### Published official crate
 
-### Published crate versus upstream source
+The crates.io API reports:
 
-- The latest official `gpui` package on crates.io is `0.2.2`, published on 2025-10-22.
-- The crates.io package metadata still reports `0.2.2` as the maximum version.
-- The current Zed source tree still declares the `gpui` package as version `0.2.2`, but its in-tree source and platform crates have continued evolving.
-- The in-tree implementation is organized around `gpui` and `gpui_platform`, with platform-specific backends and feature selection.
-- GPUI remains pre-1.0; breaking changes must be expected and controlled.
+- Package: `gpui`
+- Maximum published version: `0.2.2`
+- Version publication date: `2025-10-22`
+- Repository: `https://github.com/zed-industries/zed`
+- License: Apache-2.0
+- Not yanked
 
-The crates.io package is reproducible, but it is not an adequate substitute for the newer source and input behavior required by Candela. A dependency on the Zed monorepo can access newer code, but it introduces repository size, workspace coupling, build cost, and platform-validation risks.
+The downloaded published source for `gpui 0.2.2` contains platform implementations and exposes `Application::new()`. Its default features include `font-kit`, `wayland`, `x11`, and `windows-manifest`; target-specific dependencies select the native platform implementation. The package source footprint in the local Cargo registry was approximately 7.96 MB (uncompressed source files, not the full dependency/build footprint).
 
-### Platform integration
+The current upstream `crates/gpui/Cargo.toml` still declares package version `0.2.2`, but its source and dependency graph have evolved since the published archive. A matching version string does not guarantee byte-for-byte or API equivalence.
 
-The current upstream documentation describes the following platform split:
+### `gpui_platform` availability
 
-- Windows: Win32 windowing and DirectWrite text; the documented `gpui_platform` setup requires no additional platform feature.
-- Linux/FreeBSD: enable at least one supported windowing backend (`wayland` and/or `x11`).
-- macOS: Metal rendering; text rasterization requires the documented font support feature.
+The current Zed workspace contains a `gpui_platform` package at version `0.1.0`, which selects platform-specific crates and features. However, the crates.io API lookup for `gpui_platform` returns `crate does not exist`.
 
-A cross-platform application must validate the exact dependency features and native system prerequisites on every target. Linux CI will need the development libraries required by the selected backend. Input behavior, including pointer capture, wheel units, trackpad gestures, and pinch zoom, must be verified on real target platforms rather than inferred from API availability.
+This creates a documentation/distribution mismatch:
 
-### License and maturity
+- `gpui.rs` demonstrates `Application::new()`.
+- The current upstream GPUI README demonstrates `gpui_platform::application()` and lists both `gpui` and `gpui_platform` as dependencies.
+- The published `gpui 0.2.2` source contains its own platform implementation.
+- The separate `gpui_platform` package is available in the upstream workspace, not as a crates.io package at this audit date.
 
-The in-tree GPUI manifests declare Apache-2.0. GPUI remains pre-1.0 and actively developed. Before adoption, audit the selected revision and the complete transitive dependency license set, preserve required notices, and document the exact source revision and update policy.
+Do not combine examples from different source revisions without compiling them against the selected dependency.
+
+### Upstream monorepo coupling
+
+The inspected upstream `main` revision was `bfd215d8096f3d7fbcceb0e3e370b0781bc0bf85`. Its workspace includes `gpui`, `gpui_platform`, and multiple backend crates such as `gpui_linux`, `gpui_windows`, and `gpui_macos`. These crates use shared workspace dependencies and path relationships.
+
+GitHub repository metadata reports approximately 567,310 KB for the Zed repository. This is not a measured Cargo clone/fetch size. Before using a Git dependency, measure the actual checkout/fetch behavior in a clean environment. A Git dependency should be pinned to a full commit SHA; a moving branch is not reproducible.
+
+## Compatibility proof-of-concept status
+
+An isolated Windows sample was created outside the Candela workspace using:
+
+```toml
+[dependencies]
+gpui = "=0.2.2"
+```
+
+The sample uses the `Application::new()` and `Render` APIs shown by the official website and the published crate's `hello_world` example. It has not yet passed `cargo check`: dependency resolution stalled while Cargo updated the crates.io index, and offline resolution then reported that `ashpd` was not cached. This is an environment/network limitation; no compile or runtime result is claimed.
+
+Required follow-up validation:
+
+1. Retry dependency resolution in a network-enabled environment.
+2. Compile and open a native window on Windows.
+3. Compile and run on Linux with the documented native development packages and appropriate windowing backend.
+4. Record clean/incremental build times, dependency graph, binary size, and actual fetch size.
+5. Exercise input, focus, pointer capture, wheel units, cancellation, resize, and high-DPI behavior.
+6. Audit the selected package and complete transitive license set.
 
 ## Risks
 
-1. Using crates.io `gpui = 0.2.2` pins Candela to an older API and input stack.
-2. Depending on the Zed monorepo by Git revision couples the build to a large and rapidly changing workspace.
-3. Depending on a moving Git branch makes builds non-reproducible and permits unreviewed breaking changes.
-4. Unofficial GPUI forks have independent package names, patches, and release policies; they are not interchangeable with official GPUI and are not selected.
-5. Enabling a Linux backend without installing and validating its native system dependencies will produce unreliable CI.
-6. Implementing a GPUI adapter before selecting and compiling a supported GPUI source revision risks designing against assumed or incompatible event APIs.
+1. GPUI is pre-1.0; downstream code must isolate framework-specific APIs and expect breaking changes.
+2. The published package and current upstream source may differ despite sharing version `0.2.2`.
+3. `gpui_platform` is not published on crates.io; assuming it is installable will fail dependency resolution.
+4. A Git dependency on Zed may impose substantial fetch, workspace, and build costs.
+5. Linux backends require native system libraries and a graphical session for runtime tests.
+6. Compiling a window is not enough: input semantics and chart interaction must be validated on target hardware.
 
-## Recommendation and adoption gates
+## Recommendation
 
-Do not add the stale crates.io `0.2.2` package or an unofficial fork to the production workspace. Do not implement the GPUI-specific input adapter until the dependency source and event contracts are validated.
+Continue with the official published `gpui = "=0.2.2"` as the first isolated candidate. Do not add it to `candela-app` yet. If the package proves incompatible or misses required behavior, create a separate experiment pinned to an exact Zed revision and measure its real cost before considering it.
 
-Prefer the official standalone repository after it contains a complete Cargo workspace, source code, supported platform crates, a coordinated release, and documented MSRV/features.
-
-If development must proceed before then, create a separate, disposable proof of concept against an exact pinned Zed commit. It must:
-
-1. Record the exact upstream commit and full dependency graph.
-2. Measure clone/fetch size, clean build time, incremental build time, and resulting binary size.
-3. Build on Windows and Linux using documented native prerequisites.
-4. Verify pointer capture, wheel delta normalization, axis hit testing, cancellation, and trackpad/pinch behavior on target platforms.
-5. Commit a lockfile and document a migration path to the official standalone release.
-6. Keep the proof of concept isolated; do not merge it into the production dependency graph until the evidence is reviewed.
-
-Once the official dependency path is stable, isolate GPUI behind a small application-side UI/platform adapter. Keep chart-domain behavior and `candela-chart` free of GPUI types.
-
-## Reassessment record — 2026-12-08
-
-The official standalone repository was checked directly. Its current main branch resolves to commit `8d31300b294f6acc0c5809888bd2ff29e0bb7648` and exposes only a README; no Cargo workspace, source files, tags, or releases are present. The crates.io API reports `0.2.2` as the maximum published version, created on 2025-10-22.
-
-The integration gate is therefore still closed. The next useful action is to monitor the official release and, independently, keep application architecture and chart contracts framework-neutral. No GPUI dependency or GPUI-specific adapter was added in this reassessment.
+Once the candidate passes all adoption gates, introduce it in `candela-app` only, behind small application-side adapters. Keep `candela-domain` and `candela-chart` independent from GPUI.
 
 ## References
 
-- https://github.com/zed-industries/gpui
-- https://github.com/zed-industries/zed/blob/main/crates/gpui/README.md
+- https://gpui.rs/
+- https://github.com/zed-industries/zed/tree/main/crates/gpui
+- https://github.com/zed-industries/zed/tree/main/crates/gpui_platform
 - https://github.com/zed-industries/zed/blob/main/crates/gpui/Cargo.toml
 - https://github.com/zed-industries/zed/blob/main/crates/gpui_platform/Cargo.toml
 - https://crates.io/crates/gpui
-- https://docs.rs/crate/gpui/latest
-- https://github.com/zed-industries/zed/issues/66275
+- https://crates.io/api/v1/crates/gpui_platform
