@@ -10,6 +10,7 @@ mod ohlc;
 mod ohlcv;
 mod ordered;
 mod price;
+mod stream_aggregation;
 mod trade;
 mod trade_series;
 mod volume;
@@ -25,6 +26,9 @@ pub use market_timestamp::{MarketTimestamp, MarketTimestampError, MarketTimestam
 pub use ohlc::{Ohlc, OhlcError};
 pub use ohlcv::Ohlcv;
 pub use price::Price;
+pub use stream_aggregation::{
+    MarketTradeStreamAggregationError, MarketTradeStreamAggregator, MarketTradeStreamUpdate,
+};
 pub use trade::{MarketTrade, TradeSequence};
 pub use trade_series::{MarketTradeSeries, MarketTradeSeriesError, MarketTradeUpdateOutcome};
 pub use volume::{Volume, VolumeError};
