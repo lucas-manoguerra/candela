@@ -9,9 +9,9 @@ use crate::market::MarketProduct;
 use super::trading_rules_catalog::TradingRulesCatalog;
 
 use super::{
-    Asset, AssetId, CanonicalInstrument, ExchangeAssetReference, InstrumentId, InstrumentKind,
-    InstrumentListing, InstrumentTradingRules, ListingCatalog, ListingCatalogError,
-    TradingRulesCatalogError,
+    Asset, AssetId, CanonicalDerivativeTerms, CanonicalInstrument, ExchangeAssetReference,
+    InstrumentId, InstrumentKind, InstrumentListing, InstrumentTradingRules, ListingCatalog,
+    ListingCatalogError, TradingRulesCatalogError,
 };
 
 /// Errors returned when canonical market metadata is registered.
@@ -59,6 +59,12 @@ pub enum MarketCatalogError {
         /// Existing canonical instrument identity.
         existing: InstrumentId,
     },
+    /// A derivative contract identity is already assigned to another canonical instrument ID.
+    #[error("derivative contract identity is already assigned to instrument `{existing}`")]
+    DerivativeInstrumentIdentityConflict {
+        /// Existing canonical instrument identity.
+        existing: InstrumentId,
+    },
     /// Listing product classification differs from its canonical instrument.
     #[error("listing product does not match canonical instrument `{0}`")]
     ProductKindMismatch(InstrumentId),
@@ -81,6 +87,7 @@ pub struct MarketCatalog {
     assets: BTreeMap<AssetId, Asset>,
     instruments: BTreeMap<InstrumentId, CanonicalInstrument>,
     spot_instruments: BTreeMap<SpotInstrumentKey, InstrumentId>,
+    derivative_instruments: BTreeMap<DerivativeInstrumentKey, InstrumentId>,
     asset_references: BTreeMap<ExchangeAssetReference, AssetId>,
     listings: ListingCatalog,
     trading_rules: TradingRulesCatalog,
@@ -90,6 +97,23 @@ pub struct MarketCatalog {
 struct SpotInstrumentKey {
     base_asset: AssetId,
     quote_asset: AssetId,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct DerivativeInstrumentKey {
+    base_asset: AssetId,
+    quote_asset: AssetId,
+    terms: CanonicalDerivativeTerms,
+}
+
+impl DerivativeInstrumentKey {
+    fn new(base_asset: &AssetId, quote_asset: &AssetId, terms: &CanonicalDerivativeTerms) -> Self {
+        Self {
+            base_asset: base_asset.clone(),
+            quote_asset: quote_asset.clone(),
+            terms: terms.clone(),
+        }
+    }
 }
 
 impl SpotInstrumentKey {
@@ -181,6 +205,21 @@ impl MarketCatalog {
             }
         }
 
+        if let Some(terms) = instrument.derivative_terms() {
+            for asset_id in [
+                terms.margin_asset(),
+                terms.settlement_asset(),
+                terms.contract_size().asset(),
+            ] {
+                if !self.assets.contains_key(asset_id) {
+                    return Err(MarketCatalogError::UnknownAsset {
+                        instrument_id: id,
+                        asset_id: asset_id.clone(),
+                    });
+                }
+            }
+        }
+
         if let Some(existing) = self.instruments.get(&id) {
             return if existing == &instrument {
                 Ok(false)
@@ -201,9 +240,23 @@ impl MarketCatalog {
             });
         }
 
+        let derivative_key = instrument.derivative_terms().map(|terms| {
+            DerivativeInstrumentKey::new(instrument.base_asset(), instrument.quote_asset(), terms)
+        });
+        if let Some(key) = &derivative_key
+            && let Some(existing) = self.derivative_instruments.get(key)
+        {
+            return Err(MarketCatalogError::DerivativeInstrumentIdentityConflict {
+                existing: existing.clone(),
+            });
+        }
+
         self.listings.register_instrument(id.clone());
         if let Some(key) = spot_key {
             self.spot_instruments.insert(key, id.clone());
+        }
+        if let Some(key) = derivative_key {
+            self.derivative_instruments.insert(key, id.clone());
         }
         self.instruments.insert(id, instrument);
         Ok(true)
@@ -228,7 +281,30 @@ impl MarketCatalog {
             .get(&SpotInstrumentKey::new(base_asset, quote_asset))
     }
 
+    /// Resolves an exact canonical derivative contract specification to its instrument ID.
+    ///
+    /// All asset references are stable IDs. Incomplete legacy derivative metadata is
+    /// intentionally not indexed, and no exchange symbol or ticker matching occurs.
+    pub fn derivative_instrument_id(
+        &self,
+        base_asset: &AssetId,
+        quote_asset: &AssetId,
+        terms: &CanonicalDerivativeTerms,
+    ) -> Option<&InstrumentId> {
+        self.derivative_instruments
+            .get(&DerivativeInstrumentKey::new(
+                base_asset,
+                quote_asset,
+                terms,
+            ))
+    }
+
     /// Registers an exchange listing after checking canonical product classification.
+    ///
+    /// For derivatives, this checks the product class only. The caller must resolve
+    /// exchange-specific asset references and verify the complete contract terms
+    /// before associating a listing with a canonical instrument; ticker strings are
+    /// never treated as proof of economic equivalence.
     pub fn add_listing(&mut self, listing: InstrumentListing) -> Result<(), MarketCatalogError> {
         let id = listing.instrument_id().clone();
         let instrument = self
