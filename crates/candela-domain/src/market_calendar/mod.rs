@@ -355,4 +355,4 @@ pub use date_override::{
     TradingDate, TradingDateError,
 };
 
-pub use period::{TradingPeriod, TradingPeriodError};
+pub use period::{TradingDateIter, TradingPeriod, TradingPeriodError};
