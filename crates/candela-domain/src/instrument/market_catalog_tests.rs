@@ -1,0 +1,102 @@
+use super::*;
+use crate::market::{AssetCode, Exchange, MarketProduct};
+
+fn asset(id: &str, code: &str, name: &str) -> Asset {
+    Asset::new(
+        AssetId::new(id).unwrap(),
+        AssetCode::new(code).unwrap(),
+        name,
+    )
+    .unwrap()
+}
+
+fn instrument(kind: InstrumentKind) -> CanonicalInstrument {
+    CanonicalInstrument::new(
+        InstrumentId::new("instrument:btc-usdt").unwrap(),
+        kind,
+        AssetId::new("asset:btc").unwrap(),
+        AssetId::new("asset:usdt").unwrap(),
+    )
+}
+
+#[test]
+fn asset_registration_is_idempotent_and_allows_duplicate_tickers() {
+    let mut catalog = MarketCatalog::new();
+    let btc = asset("asset:btc", "BTC", "Bitcoin");
+    assert_eq!(catalog.register_asset(btc.clone()), Ok(true));
+    assert_eq!(catalog.register_asset(btc), Ok(false));
+    assert_eq!(
+        catalog.register_asset(asset("asset:wrapped-btc", "BTC", "Wrapped Bitcoin")),
+        Ok(true)
+    );
+    assert_eq!(catalog.asset_count(), 2);
+}
+
+#[test]
+fn conflicting_asset_metadata_is_rejected_without_mutation() {
+    let mut catalog = MarketCatalog::new();
+    catalog
+        .register_asset(asset("asset:btc", "BTC", "Bitcoin"))
+        .unwrap();
+    assert_eq!(
+        catalog.register_asset(asset("asset:btc", "XBT", "Bitcoin")),
+        Err(MarketCatalogError::AssetConflict(
+            AssetId::new("asset:btc").unwrap()
+        ))
+    );
+    assert_eq!(catalog.asset_count(), 1);
+}
+
+#[test]
+fn instrument_requires_registered_assets_and_exact_replay_is_idempotent() {
+    let mut catalog = MarketCatalog::new();
+    assert!(matches!(
+        catalog.register_instrument(instrument(InstrumentKind::Spot)),
+        Err(MarketCatalogError::UnknownAsset { .. })
+    ));
+    catalog
+        .register_asset(asset("asset:btc", "BTC", "Bitcoin"))
+        .unwrap();
+    catalog
+        .register_asset(asset("asset:usdt", "USDT", "Tether"))
+        .unwrap();
+    assert_eq!(
+        catalog.register_instrument(instrument(InstrumentKind::Spot)),
+        Ok(true)
+    );
+    assert_eq!(
+        catalog.register_instrument(instrument(InstrumentKind::Spot)),
+        Ok(false)
+    );
+    assert_eq!(catalog.instrument_count(), 1);
+}
+
+#[test]
+fn listing_product_must_match_canonical_instrument_kind() {
+    let mut catalog = MarketCatalog::new();
+    catalog
+        .register_asset(asset("asset:btc", "BTC", "Bitcoin"))
+        .unwrap();
+    catalog
+        .register_asset(asset("asset:usdt", "USDT", "Tether"))
+        .unwrap();
+    catalog
+        .register_instrument(instrument(InstrumentKind::Spot))
+        .unwrap();
+    let listing = InstrumentListing::new(
+        InstrumentId::new("instrument:btc-usdt").unwrap(),
+        Exchange::Binance,
+        Symbol::new("BTCUSDT").unwrap(),
+        MarketProduct::Derivative(crate::market::DerivativeMarket::new(
+            crate::market::ContractKind::Perpetual,
+            crate::market::MarginModel::Linear,
+            AssetCode::new("USDT").unwrap(),
+            AssetCode::new("USDT").unwrap(),
+        )),
+    );
+    assert!(matches!(
+        catalog.add_listing(listing),
+        Err(MarketCatalogError::ProductKindMismatch(_))
+    ));
+    assert_eq!(catalog.listing_count(), 0);
+}

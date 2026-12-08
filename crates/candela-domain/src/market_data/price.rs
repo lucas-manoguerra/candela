@@ -22,6 +22,11 @@ impl Price {
             .map_err(|_| DecimalValueError)
     }
 
+    /// Returns whether the price is strictly greater than zero.
+    pub fn is_positive(self) -> bool {
+        self.0 > Decimal::ZERO
+    }
+
     /// Converts the exact decimal price to binary floating point for presentation.
     ///
     /// This conversion can lose decimal precision. Never use its result for financial

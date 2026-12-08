@@ -14,3 +14,5 @@ This roadmap is directional. Work will be split into small issues and pull reque
 This roadmap does not imply that any listed capability is implemented. Each milestone requires design, tests, and documentation before release.
 
 Provider-neutral ingestion has an accepted architecture contract (ADR-0023), and the initial provider set is Binance, OKX, BingX, LBank, Bitunix, and Bybit. The normalized exchange and derivative taxonomy is defined in ADR-0025. Provider adapters and the synchronous `candela-ingestion` coordinator remain future work; each adapter must verify execution identity, correction, sequence, replay, and backfill guarantees before enabling a feed.
+
+Exchange instrument trading rules are now modeled as immutable, listing-scoped snapshots with exact decimal price/quantity increments, minimum quantity, optional minimum notional, normalized trading status, and revision history in the in-memory `MarketCatalog`; see [ADR-0030](decisions/0030-versioned-exchange-instrument-trading-rules.md). Provider-specific filter normalization and durable rules history remain future work.
