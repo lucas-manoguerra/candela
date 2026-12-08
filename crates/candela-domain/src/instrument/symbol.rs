@@ -2,6 +2,8 @@ use std::fmt;
 
 use super::IdentifierError;
 
+use crate::validation::is_valid_non_empty_trimmed_text;
+
 /// A market-facing instrument symbol, preserved exactly as supplied.
 ///
 /// Symbols are not globally unique and must not be used as instrument identity.
@@ -14,7 +16,7 @@ impl Symbol {
     /// Creates a symbol that is non-empty and has no surrounding/control whitespace.
     pub fn new(value: impl Into<String>) -> Result<Self, IdentifierError> {
         let value = value.into();
-        if value.is_empty() || value.trim() != value || value.chars().any(char::is_control) {
+        if !is_valid_non_empty_trimmed_text(&value) {
             return Err(IdentifierError);
         }
 

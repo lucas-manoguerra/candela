@@ -40,6 +40,14 @@ These are validated value types, not provider DTOs. They do not perform symbol r
 
 The value model does not resolve timezone, exchange sessions, holidays, daylight-saving transitions, or calendar boundaries. Those responsibilities belong to a later market-calendar/session adapter. Tick-, volume-, range-, and price-based bars are separate aggregation modes, not timeframes. See [ADR-0005](../decisions/0005-timeframe-semantics.md).
 
+## Watchlist model
+
+`candela-domain::watchlist` stores an ordered, duplicate-free sequence of stable `InstrumentId` values.
+`WatchlistId` is opaque and supplied by the application/persistence boundary; `WatchlistName` is
+validated and preserved without normalization. Add, remove, move, rename, and exact-permutation reorder
+operations preserve the model invariants. The domain does not own symbol resolution, persistence, folders,
+synchronization, or UI behavior. See [ADR-0006](../decisions/0006-watchlist-domain-model.md).
+
 ## Error handling and observability
 
 The executable composition root owns the global `tracing-subscriber` setup and uses `anyhow` for startup/workflow error context. Reusable domain APIs retain concrete error types (typically derived with `thiserror`). Libraries must never install a global subscriber. See [ADR-0003](../decisions/0003-error-handling-and-observability.md).
