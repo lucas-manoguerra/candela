@@ -4,6 +4,7 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add validated fixed-duration and calendar-based timeframe types to `candela-domain` without conflating calendar units with elapsed seconds.
 - Reassess GPUI using the official gpui.rs documentation and Zed upstream source; confirm that the official `gpui` crate is published while `gpui_platform` is not available on crates.io. Keep production integration gated on a Windows/Linux proof-of-concept.
 - Correct the GPUI dependency policy and document the distinction between the published crate, current upstream source, and the unpublished platform crate.
 - Add the framework- and provider-independent `candela-domain` crate with validated instrument identity, symbol, venue, and instrument types.
