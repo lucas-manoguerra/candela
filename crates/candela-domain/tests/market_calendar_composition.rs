@@ -331,6 +331,7 @@ fn ignores_unrelated_adjacent_same_day_sessions_during_dst_resolution() {
     let calendar = MarketCalendar::new([sunday_session, monday_session]).unwrap();
     assert_eq!(calendar.resolve_on(2024, 3, 11).unwrap().len(), 1);
 }
+
 #[test]
 fn does_not_resolve_following_date_sessions_after_overnight_window_ends() {
     let overnight = SessionTemplate::new(

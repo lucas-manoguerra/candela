@@ -21,6 +21,9 @@ pub struct MarketCalendar {
 
 impl MarketCalendar {
     /// Creates a market calendar from one or more recurring session templates.
+    ///
+    /// Rejects empty schedules, mixed timezones, and recurring local-time overlaps
+    /// across the complete weekly cycle, including overnight and week-boundary conflicts.
     pub fn new(
         sessions: impl IntoIterator<Item = SessionTemplate>,
     ) -> Result<Self, MarketCalendarError> {
