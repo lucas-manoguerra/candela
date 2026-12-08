@@ -9,7 +9,8 @@ use candela_domain::{
     market_data::{
         BarTime, MarketTimestamp, MarketTrade, MarketTradeEvent, MarketTradeId,
         MarketTradeLedgerDisposition, MarketTradeProjection, MarketTradeProjectionError,
-        OutOfSessionTradePolicy, Price, TradeRevision, TradeSequence, Volume,
+        MarketTradeProjectionReplayError, OutOfSessionTradePolicy, Price, TradeRevision,
+        TradeSequence, Volume,
     },
     timeframe::Timeframe,
 };
@@ -191,4 +192,68 @@ fn ignore_policy_retains_out_of_session_trade_in_ledger_but_not_bars() {
     assert!(update.changed());
     assert_eq!(view.ledger().active_count(), 1);
     assert!(view.bars().is_empty());
+}
+
+#[test]
+fn batch_replay_matches_sequential_projection_and_rebuilds_bars_once() {
+    let events = vec![
+        new_event("a", trade("2024-06-17T09:10:00Z", 1, "10", "2")),
+        new_event("b", trade("2024-06-17T10:10:00Z", 2, "11", "3")),
+        correction("a", 2, trade("2024-06-17T10:20:00Z", 3, "12", "5")),
+        MarketTradeEvent::Cancelled {
+            trade_id: MarketTradeId::new("b").unwrap(),
+            revision: TradeRevision::new(2).unwrap(),
+            source_identity: None,
+        },
+    ];
+    let mut sequential = projection(OutOfSessionTradePolicy::Reject);
+    for event in events.iter().cloned() {
+        sequential.apply(event).unwrap();
+    }
+    let mut replayed = projection(OutOfSessionTradePolicy::Reject);
+
+    replayed.replay(events).unwrap();
+
+    assert_eq!(replayed, sequential);
+}
+
+#[test]
+fn batch_replay_aggregation_failure_preserves_both_published_views() {
+    let mut view = projection(OutOfSessionTradePolicy::Reject);
+    view.apply(new_event(
+        "existing",
+        trade("2024-06-17T09:10:00Z", 1, "10", "2"),
+    ))
+    .unwrap();
+    let before = view.clone();
+    let events = vec![
+        new_event("valid", trade("2024-06-17T10:10:00Z", 2, "11", "3")),
+        new_event("outside", trade("2024-06-17T13:10:00Z", 3, "12", "4")),
+    ];
+
+    let result = view.replay(events);
+
+    assert!(matches!(
+        result,
+        Err(MarketTradeProjectionReplayError::Aggregation(_))
+    ));
+    assert_eq!(view, before);
+}
+
+#[test]
+fn batch_replay_reports_the_first_invalid_ledger_event_and_rolls_back() {
+    let mut view = projection(OutOfSessionTradePolicy::Reject);
+    let before = view.clone();
+    let events = vec![
+        new_event("a", trade("2024-06-17T09:10:00Z", 1, "10", "2")),
+        new_event("b", trade("2024-06-17T09:10:00Z", 1, "11", "3")),
+    ];
+
+    let result = view.replay(events);
+
+    assert!(matches!(
+        result,
+        Err(MarketTradeProjectionReplayError::Ledger(error)) if error.event_index() == 1
+    ));
+    assert_eq!(view, before);
 }

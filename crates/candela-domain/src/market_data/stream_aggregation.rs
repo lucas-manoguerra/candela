@@ -63,23 +63,23 @@ impl<'a> MarketTradeStreamAggregator<'a> {
         trade: MarketTrade,
     ) -> Result<MarketTradeStreamUpdate, MarketTradeStreamAggregationError> {
         let key = (trade.timestamp(), trade.sequence());
-        if let Some(previous) = self.last_trade_key {
-            if compare_trade_keys(key, previous) != Ordering::Greater {
-                return Err(MarketTradeStreamAggregationError::OutOfOrderTrade {
-                    previous_timestamp: previous.0,
-                    previous_sequence: previous.1,
-                    timestamp: key.0,
-                    sequence: key.1,
-                });
-            }
+        if let Some(previous) = self.last_trade_key
+            && compare_trade_keys(key, previous) != Ordering::Greater
+        {
+            return Err(MarketTradeStreamAggregationError::OutOfOrderTrade {
+                previous_timestamp: previous.0,
+                previous_sequence: previous.1,
+                timestamp: key.0,
+                sequence: key.1,
+            });
         }
-        if let Some(watermark) = self.watermark {
-            if trade.timestamp() < watermark {
-                return Err(MarketTradeStreamAggregationError::LateTrade {
-                    timestamp: trade.timestamp(),
-                    watermark,
-                });
-            }
+        if let Some(watermark) = self.watermark
+            && trade.timestamp() < watermark
+        {
+            return Err(MarketTradeStreamAggregationError::LateTrade {
+                timestamp: trade.timestamp(),
+                watermark,
+            });
         }
 
         let session = match self.calendar.session_containing(trade.timestamp())? {
@@ -188,24 +188,22 @@ impl<'a> MarketTradeStreamAggregator<'a> {
         &mut self,
         watermark: MarketTimestamp,
     ) -> Result<Option<MarketBar>, MarketTradeStreamAggregationError> {
-        if let Some(previous) = self.watermark {
-            if watermark < previous {
-                return Err(MarketTradeStreamAggregationError::WatermarkRegression {
-                    previous,
-                    next: watermark,
-                });
-            }
+        if let Some(previous) = self.watermark
+            && watermark < previous
+        {
+            return Err(MarketTradeStreamAggregationError::WatermarkRegression {
+                previous,
+                next: watermark,
+            });
         }
         let should_finalize = self
             .current
             .is_some_and(|current| watermark.as_unix_nanoseconds() >= current.end_exclusive);
-        if should_finalize {
-            if let Some(current) = self.current {
-                let finalized = current.accumulator.finish()?;
-                self.current = None;
-                self.watermark = Some(watermark);
-                return Ok(Some(finalized));
-            }
+        if should_finalize && let Some(current) = self.current {
+            let finalized = current.accumulator.finish()?;
+            self.current = None;
+            self.watermark = Some(watermark);
+            return Ok(Some(finalized));
         }
         self.watermark = Some(watermark);
         Ok(None)

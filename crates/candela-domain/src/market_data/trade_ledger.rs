@@ -9,6 +9,10 @@ use super::{
     MarketTradeSeriesError, TradeRevision, TradeSequence, TradeSourceIdentity,
 };
 
+type TradeRecords = BTreeMap<MarketTradeId, TradeRecord>;
+type SourceIndex = BTreeMap<TradeSourceIdentity, MarketTradeId>;
+type OrderIndex = BTreeMap<(MarketTimestamp, TradeSequence), (MarketTradeId, MarketTrade)>;
+
 /// Authoritative in-memory lifecycle state for the trades of one instrument.
 ///
 /// The active ordered series and identity/source indexes are committed together
@@ -17,8 +21,9 @@ use super::{
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketTradeLedger {
     instrument_id: InstrumentId,
-    records: BTreeMap<MarketTradeId, TradeRecord>,
-    source_index: BTreeMap<TradeSourceIdentity, MarketTradeId>,
+    records: TradeRecords,
+    source_index: SourceIndex,
+    order_index: OrderIndex,
     series: MarketTradeSeries,
 }
 
@@ -38,6 +43,7 @@ impl MarketTradeLedger {
             instrument_id,
             records: BTreeMap::new(),
             source_index: BTreeMap::new(),
+            order_index: BTreeMap::new(),
         }
     }
 
@@ -81,136 +87,189 @@ impl MarketTradeLedger {
     /// Applies one lifecycle event atomically.
     ///
     /// Exact replay of the latest event is idempotent. Any validation or series
-    /// construction error leaves the ledger, source index, and active series unchanged.
+    /// construction error leaves the ledger, indexes, and active series unchanged.
     pub fn apply(
         &mut self,
         event: MarketTradeEvent,
     ) -> Result<MarketTradeLedgerUpdate, MarketTradeLedgerError> {
-        let trade_id = event.trade_id().clone();
-        let revision = event.revision();
-        let existing = self.records.get(&trade_id);
+        let mut records = self.records.clone();
+        let mut source_index = self.source_index.clone();
+        let mut order_index = self.order_index.clone();
+        let update = apply_event(&mut records, &mut source_index, &mut order_index, event)?;
 
-        if let Some(record) = existing {
-            if revision < record.revision {
-                return Err(MarketTradeLedgerError::StaleRevision {
-                    current: record.revision,
-                    incoming: revision,
+        if update.disposition() == MarketTradeLedgerDisposition::Duplicate {
+            return Ok(update);
+        }
+
+        let series = build_active_series(&self.instrument_id, &order_index)?;
+        self.records = records;
+        self.source_index = source_index;
+        self.order_index = order_index;
+        self.series = series;
+
+        Ok(update)
+    }
+
+    /// Replays a sequence of lifecycle events as one atomic ledger transaction.
+    ///
+    /// Every event is validated in order, including intermediate order-key conflicts.
+    /// The active ordered series is materialized once after the final event, avoiding
+    /// repeated full-series rebuilds during startup recovery and bulk imports. On error,
+    /// the original ledger remains unchanged and the error identifies the zero-based
+    /// event index that failed.
+    pub fn replay<I>(&mut self, events: I) -> Result<(), MarketTradeLedgerReplayError>
+    where
+        I: IntoIterator<Item = MarketTradeEvent>,
+    {
+        let mut records = self.records.clone();
+        let mut source_index = self.source_index.clone();
+        let mut order_index = self.order_index.clone();
+        let mut event_count = 0;
+
+        for (event_index, event) in events.into_iter().enumerate() {
+            event_count = event_index + 1;
+            apply_event(&mut records, &mut source_index, &mut order_index, event).map_err(
+                |source| MarketTradeLedgerReplayError {
+                    event_index,
+                    source,
+                },
+            )?;
+        }
+
+        let series = build_active_series(&self.instrument_id, &order_index).map_err(|source| {
+            MarketTradeLedgerReplayError {
+                event_index: event_count,
+                source,
+            }
+        })?;
+        self.records = records;
+        self.source_index = source_index;
+        self.order_index = order_index;
+        self.series = series;
+        Ok(())
+    }
+}
+
+fn apply_event(
+    records: &mut TradeRecords,
+    source_index: &mut SourceIndex,
+    order_index: &mut OrderIndex,
+    event: MarketTradeEvent,
+) -> Result<MarketTradeLedgerUpdate, MarketTradeLedgerError> {
+    let trade_id = event.trade_id().clone();
+    let revision = event.revision();
+    let existing = records.get(&trade_id);
+
+    if let Some(record) = existing {
+        if revision < record.revision {
+            return Err(MarketTradeLedgerError::StaleRevision {
+                current: record.revision,
+                incoming: revision,
+            });
+        }
+        if revision == record.revision {
+            if event == record.latest_event {
+                return Ok(MarketTradeLedgerUpdate {
+                    disposition: MarketTradeLedgerDisposition::Duplicate,
+                    previous_trade: record.active_trade,
+                    current_trade: record.active_trade,
                 });
             }
-            if revision == record.revision {
-                if event == record.latest_event {
-                    return Ok(MarketTradeLedgerUpdate {
-                        disposition: MarketTradeLedgerDisposition::Duplicate,
-                        previous_trade: record.active_trade,
-                        current_trade: record.active_trade,
-                    });
-                }
-                return Err(MarketTradeLedgerError::RevisionConflict { revision });
-            }
+            return Err(MarketTradeLedgerError::RevisionConflict { revision });
         }
+    }
 
-        let previous_trade = existing.and_then(|record| record.active_trade);
-        let previous_source = existing.and_then(|record| record.source_identity.as_ref());
-        let event_source = event.source_identity();
+    let previous_trade = existing.and_then(|record| record.active_trade);
+    let previous_source = existing.and_then(|record| record.source_identity.as_ref());
+    let event_source = event.source_identity();
 
-        if let (Some(previous), Some(incoming)) = (previous_source, event_source) {
-            if previous != incoming {
-                return Err(MarketTradeLedgerError::SourceIdentityConflict);
+    if let (Some(previous), Some(incoming)) = (previous_source, event_source)
+        && previous != incoming
+    {
+        return Err(MarketTradeLedgerError::SourceIdentityConflict);
+    }
+
+    if let Some(source) = event_source
+        && source_index
+            .get(source)
+            .is_some_and(|mapped_id| mapped_id != &trade_id)
+    {
+        return Err(MarketTradeLedgerError::SourceIdentityInUse);
+    }
+
+    let (active_trade, source_identity) = match (&event, existing) {
+        (MarketTradeEvent::New { trade, .. }, None) => {
+            if revision.value() != 1 {
+                return Err(MarketTradeLedgerError::InvalidInitialRevision { revision });
             }
+            (Some(*trade), event_source.cloned())
         }
-
-        if let Some(source) = event_source {
-            if self
-                .source_index
-                .get(source)
-                .is_some_and(|mapped_id| mapped_id != &trade_id)
-            {
-                return Err(MarketTradeLedgerError::SourceIdentityInUse);
-            }
+        (MarketTradeEvent::New { .. }, Some(_)) => {
+            return Err(MarketTradeLedgerError::LifecycleConflict);
         }
-
-        let (active_trade, source_identity) = match (&event, existing) {
-            (MarketTradeEvent::New { trade, .. }, None) => {
-                if revision.value() != 1 {
-                    return Err(MarketTradeLedgerError::InvalidInitialRevision { revision });
-                }
-                (Some(*trade), event_source.cloned())
+        (MarketTradeEvent::Corrected { trade, .. }, Some(record)) => {
+            if record.active_trade.is_none() {
+                return Err(MarketTradeLedgerError::CancelledTrade);
             }
-            (MarketTradeEvent::New { .. }, Some(_)) => {
-                return Err(MarketTradeLedgerError::LifecycleConflict);
-            }
-            (MarketTradeEvent::Corrected { trade, .. }, Some(record)) => {
-                if record.active_trade.is_none() {
-                    return Err(MarketTradeLedgerError::CancelledTrade);
-                }
-                (
-                    Some(*trade),
-                    record
-                        .source_identity
-                        .clone()
-                        .or_else(|| event_source.cloned()),
-                )
-            }
-            (MarketTradeEvent::Cancelled { .. }, Some(record)) => (
-                None,
+            (
+                Some(*trade),
                 record
                     .source_identity
                     .clone()
                     .or_else(|| event_source.cloned()),
-            ),
-            (MarketTradeEvent::Corrected { .. } | MarketTradeEvent::Cancelled { .. }, None) => {
-                return Err(MarketTradeLedgerError::UnknownTrade);
-            }
-        };
-
-        let mut next_records = self.records.clone();
-        let mut next_source_index = self.source_index.clone();
-        if let Some(source) = &source_identity {
-            next_source_index.insert(source.clone(), trade_id.clone());
+            )
         }
-        next_records.insert(
-            trade_id,
-            TradeRecord {
-                revision,
-                latest_event: event,
-                source_identity,
-                active_trade,
-            },
-        );
+        (MarketTradeEvent::Cancelled { .. }, Some(record)) => (
+            None,
+            record
+                .source_identity
+                .clone()
+                .or_else(|| event_source.cloned()),
+        ),
+        (MarketTradeEvent::Corrected { .. } | MarketTradeEvent::Cancelled { .. }, None) => {
+            return Err(MarketTradeLedgerError::UnknownTrade);
+        }
+    };
 
-        let next_series = build_active_series(&self.instrument_id, &next_records)?;
-        self.records = next_records;
-        self.source_index = next_source_index;
-        self.series = next_series;
-
-        Ok(MarketTradeLedgerUpdate {
-            disposition: MarketTradeLedgerDisposition::Applied,
-            previous_trade,
-            current_trade: active_trade,
-        })
+    if let Some(previous) = previous_trade {
+        order_index.remove(&(previous.timestamp(), previous.sequence()));
     }
+    if let Some(trade) = active_trade {
+        let key = (trade.timestamp(), trade.sequence());
+        if let Some((existing_id, _)) = order_index.get(&key) {
+            return Err(MarketTradeLedgerError::DuplicateOrderKey {
+                existing: existing_id.clone(),
+                incoming: trade_id,
+            });
+        }
+        order_index.insert(key, (trade_id.clone(), trade));
+    }
+    if let Some(source) = &source_identity {
+        source_index.insert(source.clone(), trade_id.clone());
+    }
+
+    records.insert(
+        trade_id,
+        TradeRecord {
+            revision,
+            latest_event: event,
+            source_identity,
+            active_trade,
+        },
+    );
+
+    Ok(MarketTradeLedgerUpdate {
+        disposition: MarketTradeLedgerDisposition::Applied,
+        previous_trade,
+        current_trade: active_trade,
+    })
 }
 
 fn build_active_series(
     instrument_id: &InstrumentId,
-    records: &BTreeMap<MarketTradeId, TradeRecord>,
+    order_index: &OrderIndex,
 ) -> Result<MarketTradeSeries, MarketTradeLedgerError> {
-    let mut ordered =
-        BTreeMap::<(MarketTimestamp, TradeSequence), (MarketTradeId, MarketTrade)>::new();
-    for (trade_id, record) in records {
-        if let Some(trade) = record.active_trade {
-            let key = (trade.timestamp(), trade.sequence());
-            if let Some((existing_id, _)) = ordered.get(&key) {
-                return Err(MarketTradeLedgerError::DuplicateOrderKey {
-                    existing: existing_id.clone(),
-                    incoming: trade_id.clone(),
-                });
-            }
-            ordered.insert(key, (trade_id.clone(), trade));
-        }
-    }
-
-    let trades = ordered.into_values().map(|(_, trade)| trade).collect();
+    let trades = order_index.values().map(|(_, trade)| *trade).collect();
     MarketTradeSeries::from_trades(instrument_id.clone(), trades).map_err(Into::into)
 }
 
@@ -236,6 +295,33 @@ impl MarketTradeLedgerUpdate {
     /// Returns the active observation after this event, if any.
     pub const fn current_trade(self) -> Option<MarketTrade> {
         self.current_trade
+    }
+}
+
+/// Error returned when a bulk trade-ledger replay cannot be completed.
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
+#[error("trade ledger replay failed at event index {event_index}: {source}")]
+pub struct MarketTradeLedgerReplayError {
+    event_index: usize,
+    #[source]
+    source: MarketTradeLedgerError,
+}
+
+impl MarketTradeLedgerReplayError {
+    /// Returns the zero-based index of the event that failed, or the event count
+    /// when final series materialization failed after all events were applied.
+    pub const fn event_index(&self) -> usize {
+        self.event_index
+    }
+
+    /// Returns the underlying lifecycle or series validation error.
+    pub const fn source(&self) -> &MarketTradeLedgerError {
+        &self.source
+    }
+
+    /// Consumes the replay error and returns its underlying domain error.
+    pub fn into_source(self) -> MarketTradeLedgerError {
+        self.source
     }
 }
 

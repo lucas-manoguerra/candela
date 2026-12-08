@@ -5,7 +5,7 @@ use crate::{instrument::InstrumentId, market_calendar::MarketCalendar, timeframe
 use super::{
     MarketBarSeries, MarketTradeAggregationError, MarketTradeAggregator, MarketTradeEvent,
     MarketTradeLedger, MarketTradeLedgerDisposition, MarketTradeLedgerError,
-    MarketTradeLedgerUpdate, OutOfSessionTradePolicy,
+    MarketTradeLedgerReplayError, MarketTradeLedgerUpdate, OutOfSessionTradePolicy,
 };
 
 /// Atomically maintained OHLCV materialization of a revisioned trade ledger.
@@ -80,6 +80,29 @@ impl MarketTradeProjection {
 
         Ok(MarketTradeProjectionUpdate { ledger_update })
     }
+
+    /// Replays lifecycle events as one atomic ledger and OHLCV transaction.
+    ///
+    /// Ledger lifecycle and order-key rules are validated for every event in order.
+    /// The active series and OHLCV bars are materialized once for the final state under
+    /// the current calendar/timeframe/policy; intermediate historical bars are not
+    /// revalidated. Neither published view changes if replay or final aggregation fails.
+    pub fn replay<I>(&mut self, events: I) -> Result<(), MarketTradeProjectionReplayError>
+    where
+        I: IntoIterator<Item = MarketTradeEvent>,
+    {
+        let mut next_ledger = self.ledger.clone();
+        next_ledger.replay(events)?;
+        let next_bars = MarketTradeAggregator::new(&self.calendar).aggregate_with_policy(
+            next_ledger.series(),
+            self.timeframe,
+            self.out_of_session,
+        )?;
+
+        self.ledger = next_ledger;
+        self.bars = next_bars;
+        Ok(())
+    }
 }
 
 /// Result of a successfully applied projection lifecycle event.
@@ -101,6 +124,17 @@ impl MarketTradeProjectionUpdate {
             MarketTradeLedgerDisposition::Applied
         )
     }
+}
+
+/// Error returned when bulk lifecycle replay cannot be committed with its OHLCV view.
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
+pub enum MarketTradeProjectionReplayError {
+    /// A lifecycle event failed ledger validation during replay.
+    #[error(transparent)]
+    Ledger(#[from] MarketTradeLedgerReplayError),
+    /// The final active trade series could not be aggregated into OHLCV bars.
+    #[error(transparent)]
+    Aggregation(#[from] MarketTradeAggregationError),
 }
 
 /// Error returned when a lifecycle event cannot be committed with its OHLCV view.

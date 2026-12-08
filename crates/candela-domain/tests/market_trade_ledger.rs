@@ -289,3 +289,48 @@ fn replaying_the_same_event_log_builds_the_same_ledger_state() {
         &[trade(10, 8, "12", "4"), trade(30, 3, "11", "2")]
     );
 }
+
+#[test]
+fn batch_replay_matches_sequential_application_and_accepts_exact_duplicates() {
+    let first = new_event("trade-a", trade(10, 1, "10", "1"));
+    let events = vec![
+        first.clone(),
+        first,
+        new_event("trade-b", trade(20, 2, "11", "2")),
+        correction("trade-a", 2, trade(5, 8, "12", "3")),
+        MarketTradeEvent::Cancelled {
+            trade_id: id("trade-b"),
+            revision: revision(2),
+            source_identity: None,
+        },
+    ];
+    let mut sequential = ledger();
+    for event in events.iter().cloned() {
+        sequential.apply(event).unwrap();
+    }
+    let mut replayed = ledger();
+
+    replayed.replay(events).unwrap();
+
+    assert_eq!(replayed, sequential);
+}
+
+#[test]
+fn batch_replay_rolls_back_and_reports_intermediate_order_key_conflicts() {
+    let mut replayed = ledger();
+    let before = replayed.clone();
+    let events = vec![
+        new_event("trade-a", trade(10, 1, "10", "1")),
+        new_event("trade-b", trade(10, 1, "11", "1")),
+        correction("trade-b", 2, trade(20, 2, "12", "1")),
+    ];
+
+    let error = replayed.replay(events).unwrap_err();
+
+    assert_eq!(error.event_index(), 1);
+    assert!(matches!(
+        error.source(),
+        MarketTradeLedgerError::DuplicateOrderKey { .. }
+    ));
+    assert_eq!(replayed, before);
+}

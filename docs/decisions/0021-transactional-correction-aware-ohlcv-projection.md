@@ -18,12 +18,14 @@ ADR-0020 makes the canonical trade lifecycle ledger transactional, but its deriv
 - Keep the existing append-only stream aggregator unchanged. This projection is synchronous, in-memory, batch-recomputed on each accepted lifecycle event, and does not claim persistence or concurrent mutation support.
 - Do not optimize to affected buckets until profiling demonstrates that full recomputation is a bottleneck and a separate design preserves the same atomicity guarantees.
 
+- Add an atomic batch-replay path to the ledger and projection. It validates every intermediate lifecycle revision and order key, but builds the active series and final OHLCV bars only once after the complete event sequence succeeds under the current projection configuration. The single-event `apply` path remains unchanged for live updates.
+
 ## Consequences
 
 - Trade lifecycle state and its OHLCV materialization are published atomically from the projection API.
 - Corrections naturally remove old-bucket contributions and add new-bucket contributions; cancellations remove their contribution and empty bars disappear because the projection is rebuilt from active trades.
 - Aggregation errors cannot leave stale bars paired with a committed correction.
-- Recomputing the full series is intentionally correctness-first and costs O(n log n) ledger staging plus O(n) aggregation per accepted event. This is unsuitable as an unmeasured high-throughput persistence strategy.
+- A live accepted event currently costs O(n) for staged ledger/index copies and series materialization plus O(n) OHLCV aggregation. Bulk `replay` validates n events with O(n log n) ordered-index updates and materializes the active series and OHLCV bars once; recovery currently uses O(n) memory for the ordered event batch. This remains a correctness-first baseline, not a measured high-throughput persistence strategy.
 - Consumers needing append-only low-latency updates may continue using the separate stream aggregator; it does not support corrections.
 
 ## Validation
