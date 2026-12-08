@@ -1,7 +1,7 @@
 use candela_domain::{
     market_calendar::{
-        DstDisambiguation, LocalTime, MarketCalendar, MarketDateOverride, SessionEndDay,
-        SessionTemplate, TimeZoneId, TradingDate, TradingDays, Weekday,
+        DstDisambiguation, LocalTime, MarketCalendar, MarketDateOverride, OverrideSession,
+        SessionEndDay, SessionTemplate, TimeZoneId, TradingDate, TradingDays, Weekday,
     },
     timeframe::{CalendarInterval, CalendarUnit},
 };
@@ -148,4 +148,102 @@ fn trading_period_date_iterator_excludes_end_and_is_fused() {
     assert_eq!(dates.next(), Some(date(2024, 3, 1)));
     assert_eq!(dates.next(), None);
     assert_eq!(dates.next(), None);
+}
+
+#[test]
+fn period_sessions_are_lazily_resolved_and_respect_date_closures() {
+    let market = calendar()
+        .with_date_overrides([
+            MarketDateOverride::replace_sessions(
+                date(2024, 5, 13),
+                [OverrideSession::new(
+                    LocalTime::new(10, 0, 0).unwrap(),
+                    LocalTime::new(12, 0, 0).unwrap(),
+                    SessionEndDay::SameDay,
+                    DstDisambiguation::Reject,
+                )
+                .unwrap()],
+            )
+            .unwrap(),
+            MarketDateOverride::closed(date(2024, 5, 20)),
+        ])
+        .unwrap();
+    let interval = CalendarInterval::new(1, CalendarUnit::Month).unwrap();
+    let may = market
+        .period_containing(interval, date(2024, 5, 15))
+        .unwrap();
+
+    let sessions: Vec<_> = market.sessions_in(may).collect::<Result<_, _>>().unwrap();
+
+    assert_eq!(sessions.len(), 3);
+    assert_eq!(
+        sessions
+            .iter()
+            .map(|session| session.duration_nanoseconds())
+            .collect::<Vec<_>>(),
+        [
+            6 * 60 * 60 * 1_000_000_000 + 30 * 60 * 1_000_000_000,
+            2 * 60 * 60 * 1_000_000_000,
+            6 * 60 * 60 * 1_000_000_000 + 30 * 60 * 1_000_000_000,
+        ],
+    );
+    assert!(
+        sessions
+            .windows(2)
+            .all(|pair| { pair[0].start_unix_nanoseconds() < pair[1].start_unix_nanoseconds() })
+    );
+}
+
+#[test]
+fn period_session_iterator_yields_resolution_error_once_then_fuses() {
+    use candela_domain::market_calendar::{MarketCalendarResolutionError, SessionResolutionError};
+
+    let timezone = TimeZoneId::new("America/New_York").unwrap();
+    let sunday = candela_domain::market_calendar::TradingDays::new([Weekday::Sunday]).unwrap();
+    let session = SessionTemplate::new(
+        timezone,
+        sunday,
+        LocalTime::new(2, 30, 0).unwrap(),
+        LocalTime::new(3, 30, 0).unwrap(),
+        SessionEndDay::SameDay,
+        DstDisambiguation::Reject,
+    )
+    .unwrap();
+    let market = MarketCalendar::new([session]).unwrap();
+    let interval = CalendarInterval::new(1, CalendarUnit::Day).unwrap();
+    let day = market
+        .period_containing(interval, date(2024, 3, 10))
+        .unwrap();
+    let mut sessions = market.sessions_in(day);
+
+    assert_eq!(
+        sessions.next(),
+        Some(Err(MarketCalendarResolutionError::Session(
+            SessionResolutionError::UnresolvableBoundary,
+        ))),
+    );
+    assert_eq!(sessions.next(), None);
+    assert_eq!(sessions.next(), None);
+}
+
+#[test]
+fn period_sessions_include_only_sessions_starting_inside_the_period() {
+    let timezone = TimeZoneId::new("Etc/UTC").unwrap();
+    let sunday = TradingDays::new([Weekday::Sunday]).unwrap();
+    let overnight = SessionTemplate::new(
+        timezone,
+        sunday,
+        LocalTime::new(22, 0, 0).unwrap(),
+        LocalTime::new(2, 0, 0).unwrap(),
+        SessionEndDay::NextDay,
+        DstDisambiguation::Reject,
+    )
+    .unwrap();
+    let market = MarketCalendar::new([overnight]).unwrap();
+    let interval = CalendarInterval::new(1, CalendarUnit::Day).unwrap();
+    let monday = market
+        .period_containing(interval, date(2024, 6, 3))
+        .unwrap();
+
+    assert!(market.sessions_in(monday).next().is_none());
 }
