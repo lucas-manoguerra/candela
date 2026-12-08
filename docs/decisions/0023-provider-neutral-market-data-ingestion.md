@@ -25,7 +25,7 @@ The current storage API atomically appends one `MarketTradeEvent` and publishes 
 - Keep the initial ingestion coordinator synchronous and deterministic. Network adapters may be asynchronous, but they must hand completed messages across a bounded channel/queue to the coordinator. Do not add an async runtime to the domain or storage crates. Backpressure, reconnect policy, subscription management, rate limits, and provider health belong to transport adapters/application orchestration.
 - The durable event journal remains authoritative. The coordinator may publish downstream notifications only after `SqliteMarketTradeProjection::apply` has durably committed and published the corresponding projection. A crash after commit but before notification is repaired by replay; downstream delivery therefore needs its own cursor/outbox contract if durable delivery is required.
 - Keep historical backfill and live streaming as separate ingestion modes sharing the same normalization and lifecycle contracts. Backfill ordering, pagination, overlap reconciliation, and live handoff must be explicit; do not assume provider response order is canonical.
-- Do not select a provider, SDK, websocket library, async runtime, serialization format, or message broker in this ADR. Evaluate each against licensing, maintenance, platform support, protocol guarantees, resource use, and integration cost when a concrete provider is selected.
+- Do not select an SDK, websocket library, async runtime, serialization format, or message broker in this ADR. Evaluate each concrete integration against licensing, maintenance, platform support, protocol guarantees, resource use, and integration cost before adoption.
 
 ## Consequences
 
@@ -55,3 +55,5 @@ The first durable provider-message inbox is implemented in candela-storage:
 - Exact message replay is ignored, a new message key for an identical lifecycle event is recorded without duplicating the event, and conflicting reuse of a message key is rejected.
 - The inbox is recovered implicitly with the authoritative event journal; no in-memory deduplication state is required after restart.
 - This does not yet claim end-to-end exactly-once ingestion. The ingestion coordinator, provider adapters, durable fallback TradeSequence allocator, downstream outbox/cursor, and provider-specific ordering guarantees remain separate work.
+
+The initial provider set was selected after this ADR: Binance, OKX, BingX, LBank, Bitunix, and Bybit. Their normalized exchange and derivative market taxonomy is defined in [ADR-0025](0025-exchange-and-derivative-market-taxonomy.md).

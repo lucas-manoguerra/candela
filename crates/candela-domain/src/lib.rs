@@ -4,6 +4,7 @@
 #![deny(missing_docs)]
 
 pub mod instrument;
+pub mod market;
 pub mod market_calendar;
 pub mod market_data;
 pub mod timeframe;
