@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Define canonical market-trade identity separately from ordering sequence, optional provider/feed-scoped external identity, non-zero lifecycle revisions, and explicit new/corrected/cancelled event values. Stateful correction application and bar replay remain deferred.
+
 - Add append-only incremental fixed-interval trade aggregation with one open-bar accumulator, ordered trade validation, event-time watermark finalization, explicit stream closure, and bounded memory. Calendar intervals and trade corrections remain deferred.
 
 - Add deterministic batch `MarketTradeAggregator` to construct exact OHLCV bars from ordered trades. Fixed intervals reset alignment at each resolved session start; calendar intervals group by aligned periods using the session start date, including overnight sessions. Out-of-session trades are rejected unless ignore behavior is explicitly requested. No gaps are synthesized.

@@ -91,3 +91,7 @@ The executable composition root owns the global `tracing-subscriber` setup and u
 ## Current status
 
 This is an evolving workspace foundation, not a functional trading terminal. GPUI integration, market-data providers, persistence, order routing, and chart integration are intentionally not represented by placeholder implementations. Each will be introduced through a focused design and tested change.
+
+## Trade identity and lifecycle events
+
+`MarketTradeId` is the canonical identity of one logical execution within an instrument-scoped lifecycle ledger. It is separate from `TradeSequence`, which remains only the tie-breaker in the `(timestamp, sequence)` ordering key. Optional `TradeSourceIdentity` retains an external trade ID together with its provider/feed namespace; external IDs are not assumed globally unique. `TradeRevision` is a non-zero monotonic version, and `MarketTradeEvent` explicitly distinguishes `New`, complete-payload `Corrected`, and `Cancelled` events. These are event value types only: the current trade series and append-only stream aggregator do not yet apply lifecycle changes. ID allocation, provider mapping, and event normalization remain ingestion-adapter responsibilities. See [ADR-0019](../decisions/0019-stable-trade-identity-and-lifecycle-events.md).
