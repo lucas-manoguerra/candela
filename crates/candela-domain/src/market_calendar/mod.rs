@@ -266,6 +266,7 @@ impl SessionTemplate {
             return Err(SessionResolutionError::NonPositiveResolvedSession);
         }
         Ok(Some(ResolvedSession {
+            trading_date: TradingDate::from_civil(date),
             start_unix_nanoseconds: start,
             end_unix_nanoseconds: end,
         }))
@@ -293,17 +294,28 @@ pub(super) fn resolve_boundary(
 /// A concrete session interval represented as UTC Unix nanoseconds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ResolvedSession {
+    trading_date: TradingDate,
     start_unix_nanoseconds: i128,
     end_unix_nanoseconds: i128,
 }
 
 impl ResolvedSession {
-    pub(super) const fn new(start_unix_nanoseconds: i128, end_unix_nanoseconds: i128) -> Self {
+    pub(super) const fn new(
+        trading_date: TradingDate,
+        start_unix_nanoseconds: i128,
+        end_unix_nanoseconds: i128,
+    ) -> Self {
         Self {
+            trading_date,
             start_unix_nanoseconds,
             end_unix_nanoseconds,
         }
     }
+    /// Returns the local date on which this session starts (its trading-date label).
+    pub const fn trading_date(self) -> TradingDate {
+        self.trading_date
+    }
+
     /// Returns the inclusive session start instant as Unix nanoseconds.
     pub const fn start_unix_nanoseconds(self) -> i128 {
         self.start_unix_nanoseconds
@@ -335,6 +347,9 @@ pub enum SessionResolutionError {
     /// The session's next local calendar date cannot be represented.
     #[error("session end date is outside the supported calendar range")]
     DateOutOfRange,
+    /// A validated market timestamp could not be represented by the timezone engine.
+    #[error("market timestamp cannot be represented in the calendar timezone")]
+    InvalidTimestamp,
     /// The configured timezone is unavailable in the active timezone database.
     #[error("session timezone is unavailable")]
     TimezoneUnavailable,

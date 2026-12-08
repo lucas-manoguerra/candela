@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add `MarketCalendar::session_containing` for timezone-aware UTC instant lookup, including overnight sessions, and expose each resolved session's local start date. Session membership is half-open (`[start, end)`).
+
 - Add exact-decimal `MarketTrade` observations and instrument-scoped `MarketTradeSeries`, ordered by UTC timestamp plus stable sequence for deterministic equal-timestamp events.
 
 - Add `MarketBarSeries` with timeframe-derived time domains, transactional bulk replacement, latest-bar append/replace, and explicit historical correction insertion.
