@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add `MarketCalendar` to compose recurring session templates in a shared timezone, reject weekly overlaps including overnight/week-boundary conflicts, and resolve sessions in UTC order.
+
 - Add timezone-aware recurring trading sessions with IANA timezone validation, weekday schedules, overnight/full-day windows, and explicit DST gap/fold disambiguation.
 - Add Jiff 1.1.0 as a private domain implementation dependency, configured for desktop timezone database lookup and compatible with the Rust 1.85 MSRV.
 - Add ordered, duplicate-free watchlists keyed by stable `InstrumentId`, with validated names and atomic reorder operations.
