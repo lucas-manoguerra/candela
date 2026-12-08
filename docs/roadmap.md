@@ -12,3 +12,5 @@ This roadmap is directional. Work will be split into small issues and pull reque
 8. **Hardening:** profiling, accessibility, platform validation, observability, security review, and release automation.
 
 This roadmap does not imply that any listed capability is implemented. Each milestone requires design, tests, and documentation before release.
+
+Provider-neutral ingestion has an accepted architecture contract (ADR-0023), but no provider or ingestion implementation is present yet. The next implementation slice is to extend storage with an atomic provider-message inbox/deduplication record and durable per-instrument sequence allocation, then introduce the small synchronous `candela-ingestion` coordinator and deterministic adapter contract. Select a concrete provider only after its execution identity, correction, sequence, replay, and backfill guarantees have been verified.
