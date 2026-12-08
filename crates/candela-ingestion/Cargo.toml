@@ -1,0 +1,11 @@
+[package]
+name = "candela-ingestion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Provider-neutral market metadata ingestion coordination for Candela"
+
+[dependencies]
+candela-domain = { path = "../candela-domain" }
+thiserror.workspace = true
