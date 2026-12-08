@@ -348,8 +348,11 @@ pub enum SessionResolutionError {
 
 mod calendar;
 mod date_override;
+mod period;
 pub use calendar::{MarketCalendar, MarketCalendarError, MarketCalendarResolutionError};
 pub use date_override::{
     MarketDateOverride, MarketDateOverrideError, OverrideSession, OverrideSessionError,
     TradingDate, TradingDateError,
 };
+
+pub use period::{TradingPeriod, TradingPeriodError};
