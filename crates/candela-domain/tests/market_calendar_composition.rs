@@ -355,3 +355,32 @@ fn does_not_resolve_following_date_sessions_after_overnight_window_ends() {
     let calendar = MarketCalendar::new([overnight, unrelated_dst_gap]).unwrap();
     assert_eq!(calendar.resolve_on(2024, 3, 9).unwrap().len(), 1);
 }
+
+#[test]
+fn validates_following_midnight_boundary_when_overnight_session_ends_at_midnight() {
+    let overnight = SessionTemplate::new(
+        TimeZoneId::new("America/Sao_Paulo").unwrap(),
+        TradingDays::new([Weekday::Saturday]).unwrap(),
+        time(22, 0),
+        time(0, 0),
+        SessionEndDay::NextDay,
+        DstDisambiguation::Compatible,
+    )
+    .unwrap();
+    let following_midnight = SessionTemplate::new(
+        TimeZoneId::new("America/Sao_Paulo").unwrap(),
+        TradingDays::new([Weekday::Sunday]).unwrap(),
+        time(0, 0),
+        time(2, 0),
+        SessionEndDay::SameDay,
+        DstDisambiguation::Reject,
+    )
+    .unwrap();
+    let calendar = MarketCalendar::new([overnight, following_midnight]).unwrap();
+    assert_eq!(
+        calendar.resolve_on(2018, 11, 3),
+        Err(MarketCalendarResolutionError::Session(
+            candela_domain::market_calendar::SessionResolutionError::UnresolvableBoundary,
+        )),
+    );
+}
