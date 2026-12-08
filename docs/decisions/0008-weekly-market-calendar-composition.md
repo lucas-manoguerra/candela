@@ -18,7 +18,7 @@ This increment must not silently grow into a global exchange-calendar implementa
 - Resolve a concrete local date by resolving its sessions plus only relevant adjacent overnight windows: previous-date templates that end on the requested date, and following-date templates when a requested-date session crosses midnight. Check the combined UTC timeline for DST-induced overlaps, then return only intervals whose local start date is the requested date, sorted by UTC start instant.
 - Check the resolved UTC intervals again. Explicit DST gap/fold policies can move local boundaries, so a schedule that is non-overlapping in wall-clock terms may still overlap on a particular transition date; report this as a resolution error rather than returning contradictory intervals.
 - Keep the public API framework- and provider-independent. Do not add calendar IDs, exchange identifiers, names, persistence, or external market-calendar datasets at this stage.
-- Keep holidays, early closes, exceptional dates, split-session overrides, and data-source versioning out of the weekly recurrence model. These will be explicit calendar-date overrides in a later increment.
+- Keep holidays, early closes, exceptional dates, split-session overrides, and data-source versioning out of the weekly recurrence model. These are implemented as explicit calendar-date overrides; see [ADR-0009](0009-date-specific-market-calendar-overrides.md).
 
 ## Consequences
 

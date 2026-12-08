@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add validated date-specific market-calendar closures and replacement session schedules, with explicit DST policies and overnight-boundary semantics.
+
 - Add `MarketCalendar` to compose recurring session templates in a shared timezone, reject weekly overlaps including overnight/week-boundary conflicts, and resolve sessions in UTC order.
 
 - Add timezone-aware recurring trading sessions with IANA timezone validation, weekday schedules, overnight/full-day windows, and explicit DST gap/fold disambiguation.

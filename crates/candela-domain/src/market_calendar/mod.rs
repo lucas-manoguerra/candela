@@ -272,7 +272,7 @@ impl SessionTemplate {
     }
 }
 
-fn resolve_boundary(
+pub(super) fn resolve_boundary(
     timezone: &TimeZone,
     date: Date,
     time: LocalTime,
@@ -298,6 +298,12 @@ pub struct ResolvedSession {
 }
 
 impl ResolvedSession {
+    pub(super) const fn new(start_unix_nanoseconds: i128, end_unix_nanoseconds: i128) -> Self {
+        Self {
+            start_unix_nanoseconds,
+            end_unix_nanoseconds,
+        }
+    }
     /// Returns the inclusive session start instant as Unix nanoseconds.
     pub const fn start_unix_nanoseconds(self) -> i128 {
         self.start_unix_nanoseconds
@@ -341,4 +347,9 @@ pub enum SessionResolutionError {
 }
 
 mod calendar;
+mod date_override;
 pub use calendar::{MarketCalendar, MarketCalendarError, MarketCalendarResolutionError};
+pub use date_override::{
+    MarketDateOverride, MarketDateOverrideError, OverrideSession, OverrideSessionError,
+    TradingDate, TradingDateError,
+};

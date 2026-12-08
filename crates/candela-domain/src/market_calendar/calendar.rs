@@ -1,29 +1,29 @@
-//! Composition of recurring trading sessions into a weekly market schedule.
+//! Composition of recurring trading sessions and date-specific market overrides.
 
-use jiff::civil::Date;
-
-use super::{ResolvedSession, SessionResolutionError, SessionTemplate, Weekday};
+use jiff::{civil::Date, tz::TimeZone};
 use thiserror::Error;
+
+use super::{
+    ResolvedSession, SessionEndDay, SessionResolutionError, SessionTemplate, TimeZoneId, Weekday,
+    date_override::{MarketDateOverride, OverrideSession, TradingDate},
+    resolve_boundary,
+};
 
 const SECONDS_PER_DAY: u32 = 86_400;
 const SECONDS_PER_WEEK: u32 = 7 * SECONDS_PER_DAY;
 
-/// A market's weekly schedule, composed of non-overlapping recurring sessions.
-///
-/// All templates must use the same IANA timezone. Sessions may represent separate
-/// trading segments (for example, morning and afternoon) or overnight windows.
-/// Holiday and date-specific overrides are intentionally modeled separately.
+/// A market schedule combining weekly recurring sessions and date-specific replacements.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketCalendar {
     sessions: Vec<SessionTemplate>,
+    date_overrides: Vec<MarketDateOverride>,
 }
 
 impl MarketCalendar {
     /// Creates a market calendar from one or more recurring session templates.
     ///
-    /// Rejects empty schedules, mixed timezones, duplicate templates, and any
-    /// local-wall-clock overlap across the weekly recurrence, including Sunday to
-    /// Monday overnight boundaries.
+    /// Rejects empty schedules, mixed timezones, and recurring local-time overlaps
+    /// across the complete weekly cycle, including overnight and week-boundary conflicts.
     pub fn new(
         sessions: impl IntoIterator<Item = SessionTemplate>,
     ) -> Result<Self, MarketCalendarError> {
@@ -40,11 +40,35 @@ impl MarketCalendar {
         if has_weekly_overlap(&sessions) {
             return Err(MarketCalendarError::OverlappingSessions);
         }
-        Ok(Self { sessions })
+        Ok(Self {
+            sessions,
+            date_overrides: Vec::new(),
+        })
     }
 
-    /// Returns the IANA timezone shared by all session templates.
-    pub fn timezone(&self) -> &super::TimeZoneId {
+    /// Adds date-specific schedule replacements, rejecting duplicate override dates.
+    ///
+    /// An override replaces sessions starting on its date. It does not cancel an
+    /// overnight session that began on the preceding date.
+    pub fn with_date_overrides(
+        mut self,
+        overrides: impl IntoIterator<Item = MarketDateOverride>,
+    ) -> Result<Self, MarketCalendarError> {
+        self.date_overrides.extend(overrides);
+        self.date_overrides
+            .sort_unstable_by_key(MarketDateOverride::date);
+        if self
+            .date_overrides
+            .windows(2)
+            .any(|pair| pair[0].date() == pair[1].date())
+        {
+            return Err(MarketCalendarError::DuplicateDateOverride);
+        }
+        Ok(self)
+    }
+
+    /// Returns the IANA timezone shared by all recurring session templates.
+    pub fn timezone(&self) -> &TimeZoneId {
         self.sessions[0].timezone()
     }
 
@@ -53,12 +77,17 @@ impl MarketCalendar {
         &self.sessions
     }
 
-    /// Resolves all sessions starting on the supplied local Gregorian date.
+    /// Returns date-specific overrides in ascending date order.
+    pub fn date_overrides(&self) -> &[MarketDateOverride] {
+        &self.date_overrides
+    }
+
+    /// Resolves sessions starting on the supplied local Gregorian date.
     ///
-    /// The returned intervals are ordered by UTC start instant. An inactive date
-    /// returns an empty vector. Resolution also validates the previous and following
-    /// local dates, so unresolved adjacent boundaries and DST-induced overnight
-    /// overlaps cannot silently invalidate the requested date's UTC timeline.
+    /// Date-specific replacements take precedence over weekly recurrence. A closure
+    /// suppresses sessions starting on that date, but does not truncate an overnight
+    /// session that started on the preceding date. Relevant adjacent sessions are
+    /// still resolved to detect DST-induced UTC overlaps.
     pub fn resolve_on(
         &self,
         year: i32,
@@ -71,11 +100,21 @@ impl MarketCalendar {
             i8::try_from(day).map_err(|_| SessionResolutionError::InvalidDate)?,
         )
         .map_err(|_| SessionResolutionError::InvalidDate)?;
-        let current_weekday = Weekday::from_jiff(date.weekday());
-        let has_overnight_today = self.sessions.iter().any(|template| {
-            template.end_day() == super::SessionEndDay::NextDay
-                && template.trading_days().contains(current_weekday)
-        });
+        let requested_date = trading_date(date)?;
+        let current_override = self.override_for(requested_date);
+        let has_overnight_today = match current_override {
+            Some(rule) => rule
+                .sessions()
+                .iter()
+                .any(|session| session.end_day() == SessionEndDay::NextDay),
+            None => self.sessions.iter().any(|template| {
+                template.end_day() == SessionEndDay::NextDay
+                    && template
+                        .trading_days()
+                        .contains(Weekday::from_jiff(date.weekday()))
+            }),
+        };
+
         let mut dates = Vec::with_capacity(3);
         if let Ok(previous) = date.yesterday() {
             dates.push((previous, -1_i8));
@@ -87,16 +126,62 @@ impl MarketCalendar {
             }
         }
 
+        let timezone = TimeZone::get(self.timezone().as_str())
+            .map_err(|_| SessionResolutionError::TimezoneUnavailable)?;
         let mut resolved = Vec::new();
         for (candidate, offset) in dates {
-            let candidate_weekday = Weekday::from_jiff(candidate.weekday());
+            let candidate_date = trading_date(candidate)?;
+            if let Some(rule) = self.override_for(candidate_date) {
+                for session in rule.sessions() {
+                    if offset == -1 && session.end_day() != SessionEndDay::NextDay {
+                        continue;
+                    }
+                    if offset == 1 {
+                        let Some(latest_end) = latest_overnight_end(&resolved) else {
+                            continue;
+                        };
+                        if !boundary_may_overlap(
+                            &timezone,
+                            candidate,
+                            session.start(),
+                            session.dst_disambiguation(),
+                            latest_end,
+                        )? {
+                            continue;
+                        }
+                    }
+                    let value = resolve_override(session, candidate, &timezone)?;
+                    resolved.push((
+                        offset == 0,
+                        session.end_day() == SessionEndDay::NextDay,
+                        value,
+                    ));
+                }
+                continue;
+            }
+
+            let weekday = Weekday::from_jiff(candidate.weekday());
             for template in &self.sessions {
+                if !template.trading_days().contains(weekday) {
+                    continue;
+                }
                 let relevant = match offset {
-                    -1 => template.end_day() == super::SessionEndDay::NextDay,
+                    -1 => template.end_day() == SessionEndDay::NextDay,
                     0 => true,
-                    1 => true,
+                    1 => {
+                        let Some(latest_end) = latest_overnight_end(&resolved) else {
+                            continue;
+                        };
+                        boundary_may_overlap(
+                            &timezone,
+                            candidate,
+                            template.start(),
+                            template.dst_disambiguation(),
+                            latest_end,
+                        )?
+                    }
                     _ => false,
-                } && template.trading_days().contains(candidate_weekday);
+                };
                 if !relevant {
                     continue;
                 }
@@ -107,22 +192,104 @@ impl MarketCalendar {
                     u32::try_from(candidate.day())
                         .map_err(|_| SessionResolutionError::InvalidDate)?,
                 )? {
-                    resolved.push((offset == 0, session));
+                    resolved.push((
+                        offset == 0,
+                        template.end_day() == SessionEndDay::NextDay,
+                        session,
+                    ));
                 }
             }
         }
-        resolved.sort_unstable_by_key(|(_, session)| session.start_unix_nanoseconds());
+        resolved.sort_unstable_by_key(|(_, _, session)| session.start_unix_nanoseconds());
         if resolved
             .windows(2)
-            .any(|pair| pair[0].1.end_unix_nanoseconds() > pair[1].1.start_unix_nanoseconds())
+            .any(|pair| pair[0].2.end_unix_nanoseconds() > pair[1].2.start_unix_nanoseconds())
         {
             return Err(MarketCalendarResolutionError::OverlappingResolvedSessions);
         }
         Ok(resolved
             .into_iter()
-            .filter_map(|(starts_on_date, session)| starts_on_date.then_some(session))
+            .filter_map(|(starts_on_date, _, session)| starts_on_date.then_some(session))
             .collect())
     }
+    fn override_for(&self, date: TradingDate) -> Option<&MarketDateOverride> {
+        self.date_overrides
+            .binary_search_by_key(&date, MarketDateOverride::date)
+            .ok()
+            .map(|index| &self.date_overrides[index])
+    }
+}
+
+fn latest_overnight_end(resolved: &[(bool, bool, ResolvedSession)]) -> Option<i128> {
+    resolved
+        .iter()
+        .filter(|(starts_on_date, overnight, _)| *starts_on_date && *overnight)
+        .map(|(_, _, session)| session.end_unix_nanoseconds())
+        .max()
+}
+
+fn boundary_may_overlap(
+    timezone: &TimeZone,
+    date: Date,
+    time: super::LocalTime,
+    policy: super::DstDisambiguation,
+    latest_overnight_end: i128,
+) -> Result<bool, SessionResolutionError> {
+    match resolve_boundary(timezone, date, time, policy) {
+        Ok(start) => Ok(start <= latest_overnight_end),
+        Err(SessionResolutionError::UnresolvableBoundary)
+            if policy == super::DstDisambiguation::Reject =>
+        {
+            let earlier = resolve_boundary(timezone, date, time, super::DstDisambiguation::Earlier);
+            let later = resolve_boundary(timezone, date, time, super::DstDisambiguation::Later);
+            match (earlier, later) {
+                (Ok(earlier), Ok(later))
+                    if earlier > latest_overnight_end && later > latest_overnight_end =>
+                {
+                    Ok(false)
+                }
+                _ => Err(SessionResolutionError::UnresolvableBoundary),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+fn trading_date(date: Date) -> Result<TradingDate, SessionResolutionError> {
+    TradingDate::new(
+        i32::from(date.year()),
+        u8::try_from(date.month()).map_err(|_| SessionResolutionError::InvalidDate)?,
+        u8::try_from(date.day()).map_err(|_| SessionResolutionError::InvalidDate)?,
+    )
+    .map_err(|_| SessionResolutionError::InvalidDate)
+}
+
+fn resolve_override(
+    session: &OverrideSession,
+    date: Date,
+    timezone: &TimeZone,
+) -> Result<ResolvedSession, SessionResolutionError> {
+    let end_date = match session.end_day() {
+        SessionEndDay::SameDay => date,
+        SessionEndDay::NextDay => date
+            .tomorrow()
+            .map_err(|_| SessionResolutionError::DateOutOfRange)?,
+    };
+    let start = resolve_boundary(
+        timezone,
+        date,
+        session.start(),
+        session.dst_disambiguation(),
+    )?;
+    let end = resolve_boundary(
+        timezone,
+        end_date,
+        session.end(),
+        session.dst_disambiguation(),
+    )?;
+    if start >= end {
+        return Err(SessionResolutionError::NonPositiveResolvedSession);
+    }
+    Ok(ResolvedSession::new(start, end))
 }
 
 fn has_weekly_overlap(sessions: &[SessionTemplate]) -> bool {
@@ -137,15 +304,11 @@ fn has_weekly_overlap(sessions: &[SessionTemplate]) -> bool {
     ];
     let mut windows = Vec::new();
     for session in sessions {
-        let start_time = u32::from(session.start().hour()) * 3_600
-            + u32::from(session.start().minute()) * 60
-            + u32::from(session.start().second());
-        let end_time = u32::from(session.end().hour()) * 3_600
-            + u32::from(session.end().minute()) * 60
-            + u32::from(session.end().second());
+        let start_time = seconds(session.start());
+        let end_time = seconds(session.end());
         let duration = match session.end_day() {
-            super::SessionEndDay::SameDay => end_time - start_time,
-            super::SessionEndDay::NextDay => SECONDS_PER_DAY - start_time + end_time,
+            SessionEndDay::SameDay => end_time - start_time,
+            SessionEndDay::NextDay => SECONDS_PER_DAY - start_time + end_time,
         };
         for (day_index, weekday) in weekdays.iter().enumerate() {
             if session.trading_days().contains(*weekday) {
@@ -163,7 +326,12 @@ fn has_weekly_overlap(sessions: &[SessionTemplate]) -> bool {
     windows.sort_unstable_by_key(|window| window.0);
     windows.windows(2).any(|pair| pair[0].1 > pair[1].0)
 }
-/// Error returned when a recurring weekly market calendar is invalid.
+
+fn seconds(time: super::LocalTime) -> u32 {
+    u32::from(time.hour()) * 3_600 + u32::from(time.minute()) * 60 + u32::from(time.second())
+}
+
+/// Error returned when a recurring weekly market calendar or its overrides are invalid.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum MarketCalendarError {
     /// At least one recurring session template is required.
@@ -175,6 +343,9 @@ pub enum MarketCalendarError {
     /// Recurring local-time windows overlap during the weekly cycle.
     #[error("market calendar recurring sessions must not overlap")]
     OverlappingSessions,
+    /// More than one date-specific override targets the same local date.
+    #[error("a market calendar cannot contain duplicate date overrides")]
+    DuplicateDateOverride,
 }
 
 /// Error returned when a market calendar cannot be resolved for a concrete date.

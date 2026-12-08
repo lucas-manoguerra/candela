@@ -331,3 +331,83 @@ fn ignores_unrelated_adjacent_same_day_sessions_during_dst_resolution() {
     let calendar = MarketCalendar::new([sunday_session, monday_session]).unwrap();
     assert_eq!(calendar.resolve_on(2024, 3, 11).unwrap().len(), 1);
 }
+
+#[test]
+fn does_not_resolve_following_date_sessions_after_overnight_window_ends() {
+    let overnight = SessionTemplate::new(
+        TimeZoneId::new("America/New_York").unwrap(),
+        TradingDays::new([Weekday::Saturday]).unwrap(),
+        time(22, 0),
+        time(1, 30),
+        SessionEndDay::NextDay,
+        DstDisambiguation::Reject,
+    )
+    .unwrap();
+    let unrelated_dst_gap = SessionTemplate::new(
+        TimeZoneId::new("America/New_York").unwrap(),
+        TradingDays::new([Weekday::Sunday]).unwrap(),
+        time(4, 30),
+        time(5, 0),
+        SessionEndDay::SameDay,
+        DstDisambiguation::Reject,
+    )
+    .unwrap();
+    let calendar = MarketCalendar::new([overnight, unrelated_dst_gap]).unwrap();
+    assert_eq!(calendar.resolve_on(2024, 3, 9).unwrap().len(), 1);
+}
+
+#[test]
+fn validates_following_midnight_boundary_when_overnight_session_ends_at_midnight() {
+    let overnight = SessionTemplate::new(
+        TimeZoneId::new("America/Sao_Paulo").unwrap(),
+        TradingDays::new([Weekday::Saturday]).unwrap(),
+        time(22, 0),
+        time(0, 0),
+        SessionEndDay::NextDay,
+        DstDisambiguation::Compatible,
+    )
+    .unwrap();
+    let following_midnight = SessionTemplate::new(
+        TimeZoneId::new("America/Sao_Paulo").unwrap(),
+        TradingDays::new([Weekday::Sunday]).unwrap(),
+        time(0, 0),
+        time(2, 0),
+        SessionEndDay::SameDay,
+        DstDisambiguation::Reject,
+    )
+    .unwrap();
+    let calendar = MarketCalendar::new([overnight, following_midnight]).unwrap();
+    assert_eq!(
+        calendar.resolve_on(2018, 11, 3),
+        Err(MarketCalendarResolutionError::Session(
+            candela_domain::market_calendar::SessionResolutionError::UnresolvableBoundary,
+        )),
+    );
+}
+
+#[test]
+fn detects_dst_overlap_when_following_start_moves_before_overnight_end() {
+    let overnight = SessionTemplate::new(
+        TimeZoneId::new("America/New_York").unwrap(),
+        TradingDays::new([Weekday::Saturday]).unwrap(),
+        time(22, 0),
+        time(2, 0),
+        SessionEndDay::NextDay,
+        DstDisambiguation::Compatible,
+    )
+    .unwrap();
+    let following = SessionTemplate::new(
+        TimeZoneId::new("America/New_York").unwrap(),
+        TradingDays::new([Weekday::Sunday]).unwrap(),
+        time(2, 30),
+        time(4, 0),
+        SessionEndDay::SameDay,
+        DstDisambiguation::Earlier,
+    )
+    .unwrap();
+    let calendar = MarketCalendar::new([overnight, following]).unwrap();
+    assert_eq!(
+        calendar.resolve_on(2024, 3, 9),
+        Err(MarketCalendarResolutionError::OverlappingResolvedSessions),
+    );
+}
