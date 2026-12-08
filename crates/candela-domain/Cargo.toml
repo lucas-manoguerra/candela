@@ -1,0 +1,9 @@
+[package]
+name = "candela-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Framework- and provider-independent domain types for Candela"
+
+[dependencies]
+thiserror.workspace = true
