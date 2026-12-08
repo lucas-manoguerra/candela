@@ -35,13 +35,13 @@ Candela is a cross-platform desktop trading terminal being developed primarily i
 The `candela-domain` crate currently provides:
 
 - Instrument identity and listing primitives (`InstrumentId`, `Symbol`, `VenueId`, and `Instrument`).
-- Time-based aggregation intervals (`Timeframe`, `FixedInterval`, `CalendarInterval`, and
-  `CalendarUnit`). Fixed intervals represent elapsed durations; calendar intervals preserve
-  calendar units and defer timezone/session alignment to a dedicated market-calendar policy.
-- Ordered watchlists (`WatchlistId`, `WatchlistName`, and `Watchlist`) keyed by stable
-  `InstrumentId` values, with duplicate-free membership and explicit display order.
+- Time-based aggregation intervals (`Timeframe`, `FixedInterval`, `CalendarInterval`, and `CalendarUnit`). Fixed intervals represent elapsed durations; calendar intervals preserve calendar units and defer timezone/session alignment to a dedicated market-calendar policy.
+- Timezone-aware recurring sessions (`TimeZoneId`, `LocalTime`, `TradingDays`, and `SessionTemplate`). Session boundaries are resolved for concrete dates with explicit daylight-saving disambiguation; overnight and full-day sessions are supported.
+- Ordered watchlists (`WatchlistId`, `WatchlistName`, and `Watchlist`) keyed by stable `InstrumentId` values, with duplicate-free membership and explicit display order.
 
-These types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence. See the [architecture overview](docs/architecture/overview.md), [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), [ADR-0005](docs/decisions/0005-timeframe-semantics.md), and [ADR-0006](docs/decisions/0006-watchlist-domain-model.md).
+Jiff is used internally for IANA timezone lookup, Gregorian date validation, and DST-aware conversion. Its types are not exposed by the domain API. The current session model does not yet include exchange holidays, early closes, or exceptional schedules; see [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md).
+
+These types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence. See the [architecture overview](docs/architecture/overview.md), [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), [ADR-0005](docs/decisions/0005-timeframe-semantics.md), [ADR-0006](docs/decisions/0006-watchlist-domain-model.md), and [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md).
 
 ## Requirements
 
@@ -77,6 +77,7 @@ cargo run -p candela-app
 - [ADR-0004: Domain crate and instrument identity](docs/decisions/0004-domain-crate-and-instrument-identity.md)
 - [ADR-0005: Timeframe semantics](docs/decisions/0005-timeframe-semantics.md)
 - [ADR-0006: Watchlist domain model](docs/decisions/0006-watchlist-domain-model.md)
+- [ADR-0007: Timezone-aware trading sessions](docs/decisions/0007-timezone-aware-trading-sessions.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 

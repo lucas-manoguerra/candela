@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add timezone-aware recurring trading sessions with IANA timezone validation, weekday schedules, overnight/full-day windows, and explicit DST gap/fold disambiguation.
+- Add Jiff 1.1.0 as a private domain implementation dependency, configured for desktop timezone database lookup and compatible with the Rust 1.85 MSRV.
 - Add ordered, duplicate-free watchlists keyed by stable `InstrumentId`, with validated names and atomic reorder operations.
 - Add validated fixed-duration and calendar-based timeframe types to `candela-domain` without conflating calendar units with elapsed seconds.
 - Reassess GPUI using the official gpui.rs documentation and Zed upstream source; confirm that the official `gpui` crate is published while `gpui_platform` is not available on crates.io. Keep production integration gated on a Windows/Linux proof-of-concept.
