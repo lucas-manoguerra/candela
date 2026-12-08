@@ -1,8 +1,9 @@
-use std::cmp::Ordering;
-
 use crate::{instrument::InstrumentId, timeframe::Timeframe};
 
-use super::{BarTime, BarTimeDomain, MarketBar};
+use super::{
+    BarTimeDomain, MarketBar,
+    ordered::{self, OrderedCollectionError, OrderedUpdateOutcome},
+};
 
 /// Ordered market bars for one instrument and one timeframe.
 ///
@@ -46,7 +47,7 @@ impl MarketBarSeries {
         self.timeframe
     }
 
-    /// Returns the required horizontal coordinate domain.
+    /// Returns the coordinate domain required by this timeframe.
     pub const fn time_domain(&self) -> BarTimeDomain {
         match self.timeframe {
             Timeframe::Fixed(_) => BarTimeDomain::UtcTimestamp,
@@ -76,21 +77,13 @@ impl MarketBarSeries {
 
     /// Replaces the complete dataset after validating it transactionally.
     pub fn replace_all(&mut self, bars: Vec<MarketBar>) -> Result<(), MarketBarSeriesError> {
-        let mut previous: Option<BarTime> = None;
         for bar in &bars {
             self.validate_domain(bar)?;
-            if let Some(previous_time) = previous {
-                if !matches!(
-                    previous_time.cmp_same_domain(bar.time()),
-                    Some(Ordering::Less)
-                ) {
-                    return Err(MarketBarSeriesError::NonIncreasingTime);
-                }
-            }
-            previous = Some(bar.time());
         }
-        self.bars = bars;
-        Ok(())
+        ordered::replace_all(&mut self.bars, bars, |left, right| {
+            left.time().cmp_same_domain(right.time())
+        })
+        .map_err(map_ordered_error)
     }
 
     /// Appends a newer bar or replaces the latest bar at the same time coordinate.
@@ -100,27 +93,11 @@ impl MarketBarSeries {
         bar: MarketBar,
     ) -> Result<MarketBarUpdateOutcome, MarketBarSeriesError> {
         self.validate_domain(&bar)?;
-        let Some(latest) = self.bars.last() else {
-            self.bars.push(bar);
-            return Ok(MarketBarUpdateOutcome::Appended);
-        };
-
-        match bar
-            .time()
-            .cmp_same_domain(latest.time())
-            .ok_or(MarketBarSeriesError::NonIncreasingTime)?
-        {
-            Ordering::Greater => {
-                self.bars.push(bar);
-                Ok(MarketBarUpdateOutcome::Appended)
-            }
-            Ordering::Equal => {
-                let latest_index = self.bars.len() - 1;
-                self.bars[latest_index] = bar;
-                Ok(MarketBarUpdateOutcome::ReplacedLatest)
-            }
-            Ordering::Less => Err(MarketBarSeriesError::OutOfOrder),
-        }
+        ordered::update_latest(&mut self.bars, bar, |left, right| {
+            left.time().cmp_same_domain(right.time())
+        })
+        .map(map_update_outcome)
+        .map_err(map_ordered_error)
     }
 
     /// Inserts or replaces a bar at any time while preserving strict ordering.
@@ -130,53 +107,11 @@ impl MarketBarSeries {
         bar: MarketBar,
     ) -> Result<MarketBarUpdateOutcome, MarketBarSeriesError> {
         self.validate_domain(&bar)?;
-        let target = bar.time();
-        if let Some(latest) = self.bars.last() {
-            match target
-                .cmp_same_domain(latest.time())
-                .ok_or(MarketBarSeriesError::NonIncreasingTime)?
-            {
-                Ordering::Greater => {
-                    self.bars.push(bar);
-                    return Ok(MarketBarUpdateOutcome::Appended);
-                }
-                Ordering::Equal => {
-                    let latest_index = self.bars.len() - 1;
-                    self.bars[latest_index] = bar;
-                    return Ok(MarketBarUpdateOutcome::ReplacedLatest);
-                }
-                Ordering::Less => {}
-            }
-        } else {
-            self.bars.push(bar);
-            return Ok(MarketBarUpdateOutcome::Appended);
-        }
-        let mut low = 0;
-        let mut high = self.bars.len();
-
-        while low < high {
-            let middle = low + (high - low) / 2;
-            let ordering = self.bars[middle]
-                .time()
-                .cmp_same_domain(target)
-                .ok_or(MarketBarSeriesError::NonIncreasingTime)?;
-
-            match ordering {
-                Ordering::Less => low = middle + 1,
-                Ordering::Greater => high = middle,
-                Ordering::Equal => {
-                    self.bars[middle] = bar;
-                    return if middle + 1 == self.bars.len() {
-                        Ok(MarketBarUpdateOutcome::ReplacedLatest)
-                    } else {
-                        Ok(MarketBarUpdateOutcome::ReplacedHistorical)
-                    };
-                }
-            }
-        }
-
-        self.bars.insert(low, bar);
-        Ok(MarketBarUpdateOutcome::InsertedHistorical)
+        ordered::update_historical(&mut self.bars, bar, |left, right| {
+            left.time().cmp_same_domain(right.time())
+        })
+        .map(map_update_outcome)
+        .map_err(map_ordered_error)
     }
 
     /// Removes all bars while preserving the series instrument and timeframe.
@@ -185,12 +120,28 @@ impl MarketBarSeries {
     }
 
     fn validate_domain(&self, bar: &MarketBar) -> Result<(), MarketBarSeriesError> {
-        let actual = bar.time().domain();
         let expected = self.time_domain();
+        let actual = bar.time().domain();
         if actual != expected {
             return Err(MarketBarSeriesError::WrongTimeDomain { expected, actual });
         }
         Ok(())
+    }
+}
+
+fn map_update_outcome(outcome: OrderedUpdateOutcome) -> MarketBarUpdateOutcome {
+    match outcome {
+        OrderedUpdateOutcome::Appended => MarketBarUpdateOutcome::Appended,
+        OrderedUpdateOutcome::ReplacedLatest => MarketBarUpdateOutcome::ReplacedLatest,
+        OrderedUpdateOutcome::InsertedHistorical => MarketBarUpdateOutcome::InsertedHistorical,
+        OrderedUpdateOutcome::ReplacedHistorical => MarketBarUpdateOutcome::ReplacedHistorical,
+    }
+}
+
+fn map_ordered_error(error: OrderedCollectionError) -> MarketBarSeriesError {
+    match error {
+        OrderedCollectionError::OutOfOrder => MarketBarSeriesError::OutOfOrder,
+        OrderedCollectionError::NonIncreasingOrder => MarketBarSeriesError::NonIncreasingTime,
     }
 }
 
