@@ -13,6 +13,7 @@ mod price;
 mod stream_aggregation;
 mod trade;
 mod trade_event;
+mod trade_ledger;
 mod trade_series;
 mod volume;
 
@@ -34,6 +35,10 @@ pub use trade::{MarketTrade, TradeSequence};
 pub use trade_event::{
     ExternalTradeId, MarketTradeEvent, MarketTradeId, TradeIdentityError, TradeRevision,
     TradeSourceId, TradeSourceIdentity,
+};
+pub use trade_ledger::{
+    MarketTradeLedger, MarketTradeLedgerDisposition, MarketTradeLedgerError,
+    MarketTradeLedgerUpdate,
 };
 pub use trade_series::{MarketTradeSeries, MarketTradeSeriesError, MarketTradeUpdateOutcome};
 pub use volume::{Volume, VolumeError};

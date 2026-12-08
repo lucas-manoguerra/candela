@@ -4,7 +4,9 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
-- Define canonical market-trade identity separately from ordering sequence, optional provider/feed-scoped external identity, non-zero lifecycle revisions, and explicit new/corrected/cancelled event values. Stateful correction application and bar replay remain deferred.
+- Add an instrument-scoped transactional `MarketTradeLedger` that applies revisioned trade lifecycle events, preserves cancellation tombstones, enforces provider-source identity uniqueness, rejects duplicate active order keys, and atomically publishes the rebuilt ordered trade series. Persistence, provider event deduplication, and bar recomputation remain deferred.
+
+- Define canonical market-trade identity separately from ordering sequence, optional provider/feed-scoped external identity, non-zero lifecycle revisions, and explicit new/corrected/cancelled event values. The transactional ledger now applies lifecycle changes; correction-aware bar recomputation remains deferred.
 
 - Add append-only incremental fixed-interval trade aggregation with one open-bar accumulator, ordered trade validation, event-time watermark finalization, explicit stream closure, and bounded memory. Calendar intervals and trade corrections remain deferred.
 
