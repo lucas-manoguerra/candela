@@ -1,5 +1,6 @@
 //! Financial values, time coordinates, and market-data domain models.
 
+mod aggregation;
 mod bar;
 mod bar_series;
 mod bar_time;
@@ -13,6 +14,9 @@ mod trade;
 mod trade_series;
 mod volume;
 
+pub use aggregation::{
+    MarketTradeAggregationError, MarketTradeAggregator, OutOfSessionTradePolicy,
+};
 pub use bar::MarketBar;
 pub use bar_series::{MarketBarSeries, MarketBarSeriesError, MarketBarUpdateOutcome};
 pub use bar_time::{BarTime, BarTimeDomain};
