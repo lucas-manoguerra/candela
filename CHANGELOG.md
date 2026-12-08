@@ -4,7 +4,7 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
-- Add calendar-aligned `TradingPeriod` boundaries for day, ISO-week, month, quarter, and year intervals, using deterministic epoch anchors and keeping session resolution separate. Add lazy date iteration over the resulting half-open ranges.
+- Add calendar-aligned `TradingPeriod` boundaries for day, ISO-week, month, quarter, and year intervals, using deterministic epoch anchors and keeping session resolution separate. Add lazy date iteration over the resulting half-open ranges. Add `MarketCalendar::sessions_in` to lazily resolve effective sessions across a period, preserving date overrides and surfacing resolution errors.
 
 - Add validated date-specific market-calendar closures and replacement session schedules, with explicit DST policies and overnight-boundary semantics.
 

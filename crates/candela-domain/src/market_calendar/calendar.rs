@@ -7,6 +7,7 @@ use super::{
     ResolvedSession, SessionEndDay, SessionResolutionError, SessionTemplate, TimeZoneId, Weekday,
     date_override::{MarketDateOverride, OverrideSession, TradingDate},
     period::{TradingPeriod, TradingPeriodError, containing_period},
+    period_sessions::MarketSessionIter,
     resolve_boundary,
 };
 
@@ -80,6 +81,16 @@ impl MarketCalendar {
         date: TradingDate,
     ) -> Result<TradingPeriod, TradingPeriodError> {
         containing_period(interval, date)
+    }
+    /// Lazily resolves sessions whose local start dates fall within `period`.
+    ///
+    /// The iterator resolves one local date at a time and buffers only that date's
+    /// sessions. Date-specific closures and replacements are applied by `resolve_on`.
+    /// Sessions that began before the period are not included, even if they overlap
+    /// its first date; each session belongs to the period containing its local start date.
+    /// A resolution error is yielded once and terminates iteration.
+    pub fn sessions_in(&self, period: TradingPeriod) -> MarketSessionIter<'_> {
+        MarketSessionIter::new(self, period)
     }
     /// Returns the IANA timezone shared by all recurring session templates.
     pub fn timezone(&self) -> &TimeZoneId {
