@@ -68,6 +68,10 @@ Jiff is used internally for Gregorian date validation, IANA timezone lookup, and
 
 `MarketBarSeries` binds one `InstrumentId` and one `Timeframe` to a strictly ordered `Vec<MarketBar>`. Fixed-duration timeframes require UTC timestamp coordinates; calendar timeframes require local trading-date coordinates. `update_latest` appends newer bars or replaces the current latest bar at the same coordinate, while `update_historical` supports explicit backfills/corrections through binary search and O(n) vector insertion. `replace_all` validates the complete dataset transactionally. The series does not fill gaps or aggregate raw observations. See [ADR-0014](../decisions/0014-ordered-market-bar-series.md).
 
+## Market-trade observations
+
+`MarketTrade` stores an absolute UTC execution timestamp, exact decimal price/volume, and a stable `TradeSequence` tie-breaker. `MarketTradeSeries` is instrument-scoped and orders observations lexicographically by timestamp and sequence, allowing deterministic ordering when multiple executions share a timestamp. A private ordered-vector helper is shared with `MarketBarSeries`; raw trades remain timeframe-independent and are not aggregated in this container. Provider-specific IDs, conditions, cancellation protocols, and session filtering remain outside the domain primitive. See [ADR-0015](../decisions/0015-ordered-market-trade-observations.md).
+
 ## Watchlist model
 
 `candela-domain::watchlist` stores an ordered, duplicate-free sequence of stable `InstrumentId` values. `WatchlistId` is opaque and supplied by the application/persistence boundary; `WatchlistName` is validated and preserved without normalization. Add, remove, move, rename, and exact-permutation reorder operations preserve the model invariants. The domain does not own symbol resolution, persistence, folders, synchronization, or UI behavior. See [ADR-0006](../decisions/0006-watchlist-domain-model.md).

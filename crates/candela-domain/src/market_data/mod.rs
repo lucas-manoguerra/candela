@@ -1,4 +1,4 @@
-//! Financial values, time coordinates, and market-bar domain models.
+//! Financial values, time coordinates, and market-data domain models.
 
 mod bar;
 mod bar_series;
@@ -7,7 +7,10 @@ mod decimal_value;
 mod market_timestamp;
 mod ohlc;
 mod ohlcv;
+mod ordered;
 mod price;
+mod trade;
+mod trade_series;
 mod volume;
 
 pub use bar::MarketBar;
@@ -18,4 +21,6 @@ pub use market_timestamp::{MarketTimestamp, MarketTimestampError, MarketTimestam
 pub use ohlc::{Ohlc, OhlcError};
 pub use ohlcv::Ohlcv;
 pub use price::Price;
+pub use trade::{MarketTrade, TradeSequence};
+pub use trade_series::{MarketTradeSeries, MarketTradeSeriesError, MarketTradeUpdateOutcome};
 pub use volume::{Volume, VolumeError};
