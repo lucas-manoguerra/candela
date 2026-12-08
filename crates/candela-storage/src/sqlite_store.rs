@@ -9,9 +9,14 @@ use fs4::{FileExt, TryLockError};
 use candela_domain::{instrument::InstrumentId, market_data::MarketTradeEvent};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use crate::{error::StorageError, event_codec};
+use crate::{
+    error::StorageError,
+    event_codec,
+    provider_message::{IngestedTradeDisposition, ProviderMessageKey},
+    provider_message_store,
+};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const SCHEMA: &str = "
 CREATE TABLE market_trade_events (
     event_sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -186,6 +191,25 @@ impl SqliteTradeEventStore {
         Ok(AppendDisposition::Duplicate)
     }
 
+    pub(crate) fn validate_provider_message(
+        &self,
+        key: &ProviderMessageKey,
+        event: &MarketTradeEvent,
+    ) -> Result<(), StorageError> {
+        provider_message_store::validate(&self.connection, &self.instrument_id, key, event)
+    }
+
+    pub(crate) fn append_ingested(
+        &mut self,
+        key: &ProviderMessageKey,
+        event: &MarketTradeEvent,
+    ) -> Result<IngestedTradeDisposition, StorageError> {
+        provider_message_store::append(&mut self.connection, &self.instrument_id, key, event)
+    }
+
+    pub(crate) fn provider_message_count(&self) -> Result<usize, StorageError> {
+        provider_message_store::count(&self.connection, &self.instrument_id)
+    }
     pub(crate) fn replay_events(
         &self,
         mut visit: impl FnMut(i64, MarketTradeEvent) -> Result<(), StorageError>,
@@ -262,6 +286,14 @@ fn migrate(connection: &mut Connection) -> Result<(), StorageError> {
         SCHEMA_VERSION => transaction.commit().map_err(StorageError::from),
         0 => {
             transaction.execute_batch(SCHEMA)?;
+            transaction.pragma_update(None, "user_version", 1)?;
+            migrate_provider_messages(&transaction)?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            transaction.commit()?;
+            Ok(())
+        }
+        1 => {
+            migrate_provider_messages(&transaction)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
             Ok(())
@@ -272,7 +304,37 @@ fn migrate(connection: &mut Connection) -> Result<(), StorageError> {
         }),
     }
 }
-fn read_event_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredEventRow> {
+fn migrate_provider_messages(transaction: &rusqlite::Transaction<'_>) -> Result<(), StorageError> {
+    transaction.execute_batch(
+        "
+        CREATE UNIQUE INDEX market_trade_events_instrument_event_sequence
+            ON market_trade_events (instrument_id, event_sequence);
+        CREATE TABLE provider_messages (
+            instrument_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            event_sequence INTEGER NOT NULL,
+            PRIMARY KEY (instrument_id, source_id, message_id),
+            FOREIGN KEY (instrument_id, event_sequence)
+                REFERENCES market_trade_events(instrument_id, event_sequence)
+        );
+        CREATE INDEX provider_messages_event_sequence
+            ON provider_messages (event_sequence);
+        CREATE TRIGGER provider_messages_no_update
+        BEFORE UPDATE ON provider_messages
+        BEGIN
+            SELECT RAISE(ABORT, 'provider message inbox is append-only');
+        END;
+        CREATE TRIGGER provider_messages_no_delete
+        BEFORE DELETE ON provider_messages
+        BEGIN
+            SELECT RAISE(ABORT, 'provider message inbox is append-only');
+        END;
+        ",
+    )?;
+    Ok(())
+}
+pub(crate) fn read_event_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredEventRow> {
     Ok(StoredEventRow {
         sequence: row.get(0)?,
         trade_id: row.get(1)?,

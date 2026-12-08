@@ -17,7 +17,7 @@ fn rejects_a_database_with_a_newer_schema_version() {
         result,
         Err(StorageError::UnsupportedSchemaVersion {
             found: 99,
-            supported: 1
+            supported: 2
         })
     ));
     remove_database(&path);
