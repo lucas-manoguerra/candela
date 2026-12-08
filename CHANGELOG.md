@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add `MarketTimestamp`, separate UTC timestamp and local trading-date `BarTime` domains, and `MarketBar` composition over exact OHLCV values.
+
 - Add exact decimal `Price`, non-negative `Volume`, validated `Ohlc`, and `Ohlcv` market-data values with checked volume addition and explicitly lossy chart-presentation conversions.
 
 - Add calendar-aligned `TradingPeriod` boundaries for day, ISO-week, month, quarter, and year intervals, using deterministic epoch anchors and keeping session resolution separate. Add lazy date iteration over the resulting half-open ranges. Add `MarketCalendar::sessions_in` to lazily resolve effective sessions across a period, preserving date overrides and surfacing resolution errors.
