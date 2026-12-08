@@ -24,10 +24,10 @@ pub(super) fn replace_all<T>(
 ) -> Result<(), OrderedCollectionError> {
     let mut previous: Option<&T> = None;
     for item in &incoming {
-        if let Some(previous_item) = previous {
-            if compare(previous_item, item) != Some(Ordering::Less) {
-                return Err(OrderedCollectionError::NonIncreasingOrder);
-            }
+        if let Some(previous_item) = previous
+            && compare(previous_item, item) != Some(Ordering::Less)
+        {
+            return Err(OrderedCollectionError::NonIncreasingOrder);
         }
         previous = Some(item);
     }

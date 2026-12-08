@@ -39,10 +39,11 @@ pub use trade_event::{
 };
 pub use trade_ledger::{
     MarketTradeLedger, MarketTradeLedgerDisposition, MarketTradeLedgerError,
-    MarketTradeLedgerUpdate,
+    MarketTradeLedgerReplayError, MarketTradeLedgerUpdate,
 };
 pub use trade_projection::{
-    MarketTradeProjection, MarketTradeProjectionError, MarketTradeProjectionUpdate,
+    MarketTradeProjection, MarketTradeProjectionError, MarketTradeProjectionReplayError,
+    MarketTradeProjectionUpdate,
 };
 pub use trade_series::{MarketTradeSeries, MarketTradeSeriesError, MarketTradeUpdateOutcome};
 pub use volume::{Volume, VolumeError};

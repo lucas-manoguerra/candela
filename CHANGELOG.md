@@ -4,9 +4,13 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Raise the workspace MSRV to Rust 1.100.1 and upgrade `rusqlite` to 0.43.0 with patched bundled SQLite 3.54.1. CI now validates both the MSRV and latest stable Rust, audits dependency advisories/licenses, and tests the bundled SQLite security baseline.
+
+- Add `candela-storage` with an append-only SQLite lifecycle-event journal and `SqliteMarketTradeProjection`. WAL/FULL durability, typed event columns, exact decimal text, full-width integer preservation, duplicate idempotency, schema-version checks, per-instrument writer locks, and deterministic batch startup replay keep the durable journal authoritative while rebuilding OHLCV views.
+
 - Add `MarketTradeProjection`, which stages revisioned trade lifecycle events and rebuilds the full OHLCV materialization before atomically publishing either view. Corrections can move trades between buckets, cancellations remove empty bars, exact replay avoids redundant aggregation, and aggregation failures roll back ledger and bars together.
 
-- Add an instrument-scoped transactional `MarketTradeLedger` that applies revisioned trade lifecycle events, preserves cancellation tombstones, enforces provider-source identity uniqueness, rejects duplicate active order keys, and atomically publishes the rebuilt ordered trade series. Persistence and provider event deduplication remain deferred; correction-aware OHLCV materialization is provided by `MarketTradeProjection` (ADR-0021).
+- Add an instrument-scoped transactional `MarketTradeLedger` that applies revisioned trade lifecycle events, preserves cancellation tombstones, enforces provider-source identity uniqueness, rejects duplicate active order keys, and atomically publishes the rebuilt ordered trade series. Provider event deduplication remains deferred; correction-aware OHLCV materialization is provided by `MarketTradeProjection` (ADR-0021).
 
 - Define canonical market-trade identity separately from ordering sequence, optional provider/feed-scoped external identity, non-zero lifecycle revisions, and explicit new/corrected/cancelled event values. The transactional ledger applies lifecycle changes; `MarketTradeProjection` (ADR-0021) keeps the OHLCV materialization transactionally consistent.
 

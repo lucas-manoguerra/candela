@@ -19,6 +19,7 @@ Candela is a cross-platform desktop trading terminal being developed primarily i
 |-- crates/
 |   |-- candela-app/       # Executable composition root
 |   |-- candela-domain/    # Framework- and provider-independent domain types
+|   |-- candela-storage/   # SQLite-backed durable infrastructure adapters
 |-- docs/
 |   |-- architecture/
 |   |-- decisions/
@@ -41,18 +42,22 @@ The `candela-domain` crate currently provides:
 - Raw trade observations (`MarketTrade`, `TradeSequence`, and `MarketTradeSeries`) are instrument-scoped and ordered by UTC timestamp plus a stable sequence tie-breaker, including when multiple trades share one timestamp.
 - Batch trade aggregation (`MarketTradeAggregator`) resolves every trade against a `MarketCalendar` and emits exact OHLCV bars. Fixed intervals align independently to each session start; calendar intervals align to the session start trading date. Out-of-session trades are rejected by default, with explicit opt-in ignore behavior; empty buckets are not synthesized.
 - Incremental fixed-interval aggregation (`MarketTradeStreamAggregator`) maintains at most one open bar per instrument, accepts strictly ordered `(timestamp, sequence)` trades, publishes snapshots, and finalizes bars through monotonic event-time watermarks or explicit stream closure. Calendar intervals and historical trade corrections are intentionally outside this initial streaming contract.
-- Trade lifecycle (`MarketTradeId`, `MarketTradeEvent`, and `MarketTradeLedger`) separates canonical identity from ordering, applies revisioned new/corrected/cancelled events transactionally, retains cancellation tombstones, detects source/order-key conflicts, and exposes the active ordered series. The ledger rebuilds its series per accepted event (O(n log n)); it does not persist events or recompute bars. See [ADR-0019](docs/decisions/0019-stable-trade-identity-and-lifecycle-events.md) and [ADR-0020](docs/decisions/0020-transactional-market-trade-ledger.md).
+- Trade lifecycle and OHLCV projection (`MarketTradeLedger`, `MarketTradeProjection`) apply revisioned new/corrected/cancelled events, retain tombstones, and atomically rebuild bars after corrections. Batch replay validates intermediate lifecycle/order-key state and materializes the active series once. See [ADR-0019](docs/decisions/0019-stable-trade-identity-and-lifecycle-events.md), [ADR-0020](docs/decisions/0020-transactional-market-trade-ledger.md), and [ADR-0021](docs/decisions/0021-transactional-correction-aware-ohlcv-projection.md).
 - Timezone-aware recurring sessions (`TimeZoneId`, `LocalTime`, `TradingDays`, and `SessionTemplate`). Session boundaries are resolved for concrete dates with explicit daylight-saving disambiguation; overnight and full-day sessions are supported.
 - Weekly market calendars (`MarketCalendar`) compose multiple session templates in one timezone, reject recurring overlaps (including overnight and week-boundary conflicts), and resolve each trading date into UTC-ordered session intervals. Date-specific overrides (`TradingDate`, `MarketDateOverride`, and `OverrideSession`) support full-day closures and replacement schedules for delayed opens, early closes, and exceptional sessions. `period_containing` aligns calendar intervals to stable local civil-date ranges (ISO Monday weeks; epoch-anchored day, month, quarter, and year groups); callers resolve actual open sessions separately. `TradingPeriod::dates` lazily iterates the half-open range without allocating a date list. `MarketCalendar::sessions_in` lazily resolves effective sessions in that range, applying date overrides and surfacing resolution errors without collecting the entire period. `session_containing` resolves an absolute UTC instant against the calendar timezone, checks the local date and preceding date for overnight sessions, and returns the original session start date with half-open `[start, end)` membership.
 - Ordered watchlists (`WatchlistId`, `WatchlistName`, and `Watchlist`) keyed by stable `InstrumentId` values, with duplicate-free membership and explicit display order.
 
 Jiff is used internally for IANA timezone lookup, Gregorian date validation, DST-aware conversion, and UTC timestamps. Its types are not exposed by the domain API. `rust_decimal` is similarly hidden behind `Price` and `Volume`; conversion to `f64` is explicitly lossy and reserved for presentation. The domain provides explicit date-specific closures and replacement schedules, but does not include exchange holiday datasets, recurring holiday rules, exchange identifiers, or external calendar-data provenance. A closure suppresses sessions starting on that date but does not cancel an overnight session started on the preceding date. See [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md), [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md), [ADR-0009](docs/decisions/0009-date-specific-market-calendar-overrides.md), [ADR-0010](docs/decisions/0010-calendar-timeframe-period-alignment.md), [ADR-0011](docs/decisions/0011-lazy-market-session-period-iteration.md), [ADR-0012](docs/decisions/0012-exact-decimal-market-values.md), [ADR-0013](docs/decisions/0013-timestamped-market-bars.md), [ADR-0014](docs/decisions/0014-ordered-market-bar-series.md), [ADR-0015](docs/decisions/0015-ordered-market-trade-observations.md), and [ADR-0016](docs/decisions/0016-market-calendar-session-lookup.md).
 
-These types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence. See the [architecture overview](docs/architecture/overview.md), [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), [ADR-0005](docs/decisions/0005-timeframe-semantics.md), [ADR-0006](docs/decisions/0006-watchlist-domain-model.md), [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md), [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md), and [ADR-0009](docs/decisions/0009-date-specific-market-calendar-overrides.md).
+## Durable storage
+
+The `candela-storage` crate provides an append-only SQLite journal and `SqliteMarketTradeProjection` to commit normalized trade lifecycle events before publishing in-memory state. Startup replays the journal to reconstruct the ledger and OHLCV bars. An OS-level advisory lock prevents multiple live coordinators for the same instrument. Exact decimals and full-width timestamp/sequence values are stored as text. See [persistence architecture](docs/architecture/persistence.md) and [ADR-0022](docs/decisions/0022-durable-trade-event-journal-and-recovery.md).
+
+The domain types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence; `candela-storage` is a separate adapter crate. See the [architecture overview](docs/architecture/overview.md), [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), [ADR-0005](docs/decisions/0005-timeframe-semantics.md), [ADR-0006](docs/decisions/0006-watchlist-domain-model.md), [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md), [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md), and [ADR-0009](docs/decisions/0009-date-specific-market-calendar-overrides.md).
 
 ## Requirements
 
-- Stable Rust (see `rust-toolchain.toml`).
+- Rust 1.100.1 or newer (MSRV); local development uses the stable toolchain (see `rust-toolchain.toml`).
 - Git.
 - Windows 10/11 for the initial local development workflow. The product architecture is intended to remain multiplatform.
 
@@ -74,6 +79,7 @@ cargo run -p candela-app
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md)
+- [Persistence architecture](docs/architecture/persistence.md)
 - [Development setup](docs/development/setup.md)
 - [Initial roadmap](docs/roadmap.md)
 - [GPUI dependency evaluation](docs/research/gpui-evaluation.md)
@@ -98,6 +104,8 @@ cargo run -p candela-app
 - [ADR-0018: Incremental fixed-interval trade aggregation](docs/decisions/0018-incremental-fixed-trade-aggregation.md)
 - [ADR-0019: Stable trade identity and lifecycle events](docs/decisions/0019-stable-trade-identity-and-lifecycle-events.md)
 - [ADR-0020: Transactional market-trade lifecycle ledger](docs/decisions/0020-transactional-market-trade-ledger.md)
+- [ADR-0021: Correction-aware OHLCV projection](docs/decisions/0021-transactional-correction-aware-ohlcv-projection.md)
+- [ADR-0022: Durable trade-event journal and recovery](docs/decisions/0022-durable-trade-event-journal-and-recovery.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 

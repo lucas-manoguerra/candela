@@ -1,0 +1,117 @@
+use std::path::Path;
+
+use candela_domain::market_data::{
+    MarketTradeEvent, MarketTradeProjection, MarketTradeProjectionUpdate,
+};
+
+use crate::{
+    error::StorageError,
+    sqlite_store::{AppendDisposition, SqliteTradeEventStore},
+};
+
+/// SQLite-backed coordinator for a durable trade journal and its OHLCV projection.
+///
+/// The journal is authoritative. The in-memory ledger and bars are rebuilt from
+/// its ordered events on open and are published only after a durable append.
+pub struct SqliteMarketTradeProjection {
+    store: SqliteTradeEventStore,
+    projection: MarketTradeProjection,
+}
+
+impl SqliteMarketTradeProjection {
+    /// Opens a database, migrates its schema, and replays the instrument event history.
+    ///
+    /// `projection` must be newly constructed and have an empty ledger. Its calendar,
+    /// timeframe, and out-of-session policy define the rebuilt OHLCV materialization.
+    pub fn open(
+        path: impl AsRef<Path>,
+        projection: MarketTradeProjection,
+    ) -> Result<Self, StorageError> {
+        let instrument_id = projection.ledger().instrument_id().clone();
+        let store = SqliteTradeEventStore::open(path, instrument_id)?;
+        Self::recover(store, projection)
+    }
+
+    /// Creates an ephemeral in-memory SQLite journal; its history is lost when dropped.
+    pub fn open_in_memory(projection: MarketTradeProjection) -> Result<Self, StorageError> {
+        let instrument_id = projection.ledger().instrument_id().clone();
+        let store = SqliteTradeEventStore::open_in_memory(instrument_id)?;
+        Self::recover(store, projection)
+    }
+
+    /// Returns the current read-only trade ledger and OHLCV projection.
+    pub const fn projection(&self) -> &MarketTradeProjection {
+        &self.projection
+    }
+
+    /// Returns the ordered durable lifecycle history for this instrument.
+    ///
+    /// The returned vector is a snapshot; recovery uses the domain batch-replay path to materialize derived state once.
+    pub fn event_history(&self) -> Result<Vec<MarketTradeEvent>, StorageError> {
+        let mut events = Vec::new();
+        self.store.replay_events(|_, event| {
+            events.push(event);
+            Ok(())
+        })?;
+        Ok(events)
+    }
+
+    /// Returns the number of durable lifecycle events for this instrument.
+    pub fn event_count(&self) -> Result<usize, StorageError> {
+        self.store.event_count()
+    }
+
+    /// Validates, durably appends, and publishes one lifecycle event.
+    ///
+    /// Domain validation and full OHLCV aggregation happen against a cloned candidate
+    /// first. The in-memory projection is replaced only after SQLite commits the event.
+    pub fn apply(
+        &mut self,
+        event: MarketTradeEvent,
+    ) -> Result<MarketTradeProjectionUpdate, StorageError> {
+        let mut candidate = self.projection.clone();
+        let update = candidate.apply(event.clone())?;
+        let append = self.store.append(&event)?;
+
+        match (update.changed(), append) {
+            (true, AppendDisposition::Appended) | (false, AppendDisposition::Duplicate) => {
+                self.projection = candidate;
+                Ok(update)
+            }
+            _ => Err(StorageError::ProjectionJournalMismatch),
+        }
+    }
+
+    fn recover(
+        store: SqliteTradeEventStore,
+        projection: MarketTradeProjection,
+    ) -> Result<Self, StorageError> {
+        if projection.ledger().identity_count() != 0 {
+            return Err(StorageError::NonEmptyProjection);
+        }
+
+        let mut rows = Vec::new();
+        store.replay_events(|sequence, event| {
+            rows.push((sequence, event));
+            Ok(())
+        })?;
+        let (sequences, events): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
+        let mut recovered = projection;
+        recovered.replay(events).map_err(|error| match error {
+            candela_domain::market_data::MarketTradeProjectionReplayError::Ledger(replay_error) => {
+                let sequence = sequences.get(replay_error.event_index()).copied();
+                StorageError::RecoveryProjection {
+                    sequence,
+                    source: replay_error.into_source(),
+                }
+            }
+            candela_domain::market_data::MarketTradeProjectionReplayError::Aggregation(source) => {
+                StorageError::RecoveryAggregation(source)
+            }
+        })?;
+        Ok(Self {
+            store,
+            projection: recovered,
+        })
+    }
+}

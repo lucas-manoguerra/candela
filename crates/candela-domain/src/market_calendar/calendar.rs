@@ -183,10 +183,8 @@ impl MarketCalendar {
             dates.push((previous, -1_i8));
         }
         dates.push((date, 0));
-        if has_overnight_today {
-            if let Ok(next) = date.tomorrow() {
-                dates.push((next, 1));
-            }
+        if has_overnight_today && let Ok(next) = date.tomorrow() {
+            dates.push((next, 1));
         }
 
         let timezone = TimeZone::get(self.timezone().as_str())
