@@ -102,24 +102,17 @@ impl MarketCalendar {
         .map_err(|_| SessionResolutionError::InvalidDate)?;
         let requested_date = trading_date(date)?;
         let current_override = self.override_for(requested_date);
-        let next_date_overlap_cutoff = match current_override {
+        let has_overnight_today = match current_override {
             Some(rule) => rule
                 .sessions()
                 .iter()
-                .filter(|session| session.end_day() == SessionEndDay::NextDay)
-                .map(|session| seconds(session.end()))
-                .max(),
-            None => self
-                .sessions
-                .iter()
-                .filter(|template| {
-                    template.end_day() == SessionEndDay::NextDay
-                        && template
-                            .trading_days()
-                            .contains(Weekday::from_jiff(date.weekday()))
-                })
-                .map(|template| seconds(template.end()))
-                .max(),
+                .any(|session| session.end_day() == SessionEndDay::NextDay),
+            None => self.sessions.iter().any(|template| {
+                template.end_day() == SessionEndDay::NextDay
+                    && template
+                        .trading_days()
+                        .contains(Weekday::from_jiff(date.weekday()))
+            }),
         };
 
         let mut dates = Vec::with_capacity(3);
@@ -127,7 +120,7 @@ impl MarketCalendar {
             dates.push((previous, -1_i8));
         }
         dates.push((date, 0));
-        if next_date_overlap_cutoff.is_some() {
+        if has_overnight_today {
             if let Ok(next) = date.tomorrow() {
                 dates.push((next, 1));
             }
@@ -143,25 +136,52 @@ impl MarketCalendar {
                     if offset == -1 && session.end_day() != SessionEndDay::NextDay {
                         continue;
                     }
-                    if offset == 1
-                        && seconds(session.start()) > next_date_overlap_cutoff.unwrap_or(0)
-                    {
-                        continue;
+                    if offset == 1 {
+                        let Some(latest_end) = latest_overnight_end(&resolved) else {
+                            continue;
+                        };
+                        if !boundary_may_overlap(
+                            &timezone,
+                            candidate,
+                            session.start(),
+                            session.dst_disambiguation(),
+                            latest_end,
+                        )? {
+                            continue;
+                        }
                     }
                     let value = resolve_override(session, candidate, &timezone)?;
-                    resolved.push((offset == 0, value));
+                    resolved.push((
+                        offset == 0,
+                        session.end_day() == SessionEndDay::NextDay,
+                        value,
+                    ));
                 }
                 continue;
             }
+
             let weekday = Weekday::from_jiff(candidate.weekday());
             for template in &self.sessions {
+                if !template.trading_days().contains(weekday) {
+                    continue;
+                }
                 let relevant = match offset {
                     -1 => template.end_day() == SessionEndDay::NextDay,
                     0 => true,
-                    1 => next_date_overlap_cutoff
-                        .is_some_and(|cutoff| seconds(template.start()) <= cutoff),
+                    1 => {
+                        let Some(latest_end) = latest_overnight_end(&resolved) else {
+                            continue;
+                        };
+                        boundary_may_overlap(
+                            &timezone,
+                            candidate,
+                            template.start(),
+                            template.dst_disambiguation(),
+                            latest_end,
+                        )?
+                    }
                     _ => false,
-                } && template.trading_days().contains(weekday);
+                };
                 if !relevant {
                     continue;
                 }
@@ -172,23 +192,26 @@ impl MarketCalendar {
                     u32::try_from(candidate.day())
                         .map_err(|_| SessionResolutionError::InvalidDate)?,
                 )? {
-                    resolved.push((offset == 0, session));
+                    resolved.push((
+                        offset == 0,
+                        template.end_day() == SessionEndDay::NextDay,
+                        session,
+                    ));
                 }
             }
         }
-        resolved.sort_unstable_by_key(|(_, session)| session.start_unix_nanoseconds());
+        resolved.sort_unstable_by_key(|(_, _, session)| session.start_unix_nanoseconds());
         if resolved
             .windows(2)
-            .any(|pair| pair[0].1.end_unix_nanoseconds() > pair[1].1.start_unix_nanoseconds())
+            .any(|pair| pair[0].2.end_unix_nanoseconds() > pair[1].2.start_unix_nanoseconds())
         {
             return Err(MarketCalendarResolutionError::OverlappingResolvedSessions);
         }
         Ok(resolved
             .into_iter()
-            .filter_map(|(starts_on_date, session)| starts_on_date.then_some(session))
+            .filter_map(|(starts_on_date, _, session)| starts_on_date.then_some(session))
             .collect())
     }
-
     fn override_for(&self, date: TradingDate) -> Option<&MarketDateOverride> {
         self.date_overrides
             .binary_search_by_key(&date, MarketDateOverride::date)
@@ -197,6 +220,40 @@ impl MarketCalendar {
     }
 }
 
+fn latest_overnight_end(resolved: &[(bool, bool, ResolvedSession)]) -> Option<i128> {
+    resolved
+        .iter()
+        .filter(|(starts_on_date, overnight, _)| *starts_on_date && *overnight)
+        .map(|(_, _, session)| session.end_unix_nanoseconds())
+        .max()
+}
+
+fn boundary_may_overlap(
+    timezone: &TimeZone,
+    date: Date,
+    time: super::LocalTime,
+    policy: super::DstDisambiguation,
+    latest_overnight_end: i128,
+) -> Result<bool, SessionResolutionError> {
+    match resolve_boundary(timezone, date, time, policy) {
+        Ok(start) => Ok(start <= latest_overnight_end),
+        Err(SessionResolutionError::UnresolvableBoundary)
+            if policy == super::DstDisambiguation::Reject =>
+        {
+            let earlier = resolve_boundary(timezone, date, time, super::DstDisambiguation::Earlier);
+            let later = resolve_boundary(timezone, date, time, super::DstDisambiguation::Later);
+            match (earlier, later) {
+                (Ok(earlier), Ok(later))
+                    if earlier > latest_overnight_end && later > latest_overnight_end =>
+                {
+                    Ok(false)
+                }
+                _ => Err(SessionResolutionError::UnresolvableBoundary),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
 fn trading_date(date: Date) -> Result<TradingDate, SessionResolutionError> {
     TradingDate::new(
         i32::from(date.year()),
