@@ -9,8 +9,9 @@ use crate::market::MarketProduct;
 use super::trading_rules_catalog::TradingRulesCatalog;
 
 use super::{
-    Asset, AssetId, CanonicalInstrument, InstrumentId, InstrumentKind, InstrumentListing,
-    InstrumentTradingRules, ListingCatalog, ListingCatalogError, TradingRulesCatalogError,
+    Asset, AssetId, CanonicalInstrument, ExchangeAssetReference, InstrumentId, InstrumentKind,
+    InstrumentListing, InstrumentTradingRules, ListingCatalog, ListingCatalogError,
+    TradingRulesCatalogError,
 };
 
 /// Errors returned when canonical market metadata is registered.
@@ -26,6 +27,22 @@ pub enum MarketCatalogError {
         instrument_id: InstrumentId,
         /// Asset identity that has not been registered.
         asset_id: AssetId,
+    },
+    /// An exchange asset reference targets an asset that is not registered.
+    #[error("exchange asset reference `{reference}` targets unknown asset `{asset_id}`")]
+    UnknownAssetReferenceTarget {
+        /// Exchange-scoped reference being bound.
+        reference: ExchangeAssetReference,
+        /// Canonical asset identity that has not been registered.
+        asset_id: AssetId,
+    },
+    /// An exchange asset reference is already bound to another canonical asset.
+    #[error("exchange asset reference `{reference}` is already bound to asset `{existing}`")]
+    AssetReferenceConflict {
+        /// Exchange-scoped reference whose binding conflicts.
+        reference: ExchangeAssetReference,
+        /// Existing canonical asset identity.
+        existing: AssetId,
     },
     /// The same stable instrument ID was registered with different metadata.
     #[error("instrument `{0}` is already registered with different metadata")]
@@ -51,6 +68,7 @@ pub enum MarketCatalogError {
 pub struct MarketCatalog {
     assets: BTreeMap<AssetId, Asset>,
     instruments: BTreeMap<InstrumentId, CanonicalInstrument>,
+    asset_references: BTreeMap<ExchangeAssetReference, AssetId>,
     listings: ListingCatalog,
     trading_rules: TradingRulesCatalog,
 }
@@ -78,6 +96,45 @@ impl MarketCatalog {
     /// Returns an asset by its stable identity.
     pub fn asset(&self, id: &AssetId) -> Option<&Asset> {
         self.assets.get(id)
+    }
+
+    /// Binds an exact exchange-scoped reference to a registered canonical asset.
+    ///
+    /// Exact replay is idempotent. A reference cannot be silently reassigned,
+    /// and the target asset must already exist. No ticker or fuzzy matching occurs.
+    pub fn bind_asset_reference(
+        &mut self,
+        reference: ExchangeAssetReference,
+        asset_id: AssetId,
+    ) -> Result<bool, MarketCatalogError> {
+        if !self.assets.contains_key(&asset_id) {
+            return Err(MarketCatalogError::UnknownAssetReferenceTarget {
+                reference,
+                asset_id,
+            });
+        }
+        if let Some(existing) = self.asset_references.get(&reference) {
+            return if existing == &asset_id {
+                Ok(false)
+            } else {
+                Err(MarketCatalogError::AssetReferenceConflict {
+                    reference,
+                    existing: existing.clone(),
+                })
+            };
+        }
+        self.asset_references.insert(reference, asset_id);
+        Ok(true)
+    }
+
+    /// Resolves an exact exchange-scoped reference to its canonical asset ID.
+    pub fn asset_id_for_reference(&self, reference: &ExchangeAssetReference) -> Option<&AssetId> {
+        self.asset_references.get(reference)
+    }
+
+    /// Returns the number of explicit exchange asset-reference bindings.
+    pub fn asset_reference_count(&self) -> usize {
+        self.asset_references.len()
     }
 
     /// Registers a canonical instrument after validating its asset references.

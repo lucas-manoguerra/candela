@@ -22,3 +22,6 @@ Exchange trading-rule snapshots now declare whether order quantities are express
 The initial candela-ingestion crate now provides atomic application of provider-normalized instrument discovery batches to MarketCatalog; it stages changes and commits only when the entire batch passes domain consistency checks. Provider transports, payload normalizers, durable metadata history, and deletion reconciliation remain future work; see [ADR-0032](decisions/0032-atomic-provider-neutral-market-discovery.md).
 
 Binance Spot exchangeInfo now has an isolated JSON normalizer that preserves exact price/quantity filters, notional applicability, and provider status. Canonical identity resolution remains intentionally separate; see [ADR-0033](decisions/0033-binance-spot-metadata-normalization.md).
+
+
+Exchange-scoped asset identity bindings now map exact provider references to explicitly registered canonical `AssetId` values. They reject unknown targets and conflicting rebinds, and never infer identity from ticker equality; see [ADR-0034](decisions/0034-exchange-scoped-asset-identity-bindings.md). Canonical instrument resolution, mapping provenance, and durable reference history remain separate follow-up work.

@@ -100,3 +100,63 @@ fn listing_product_must_match_canonical_instrument_kind() {
     ));
     assert_eq!(catalog.listing_count(), 0);
 }
+
+#[test]
+fn exchange_asset_references_require_explicit_registered_targets_and_are_idempotent() {
+    let mut catalog = MarketCatalog::new();
+    let btc = AssetId::new("asset:bitcoin").unwrap();
+    let binance_btc = ExchangeAssetReference::new(Exchange::Binance, "BTC").unwrap();
+
+    assert!(matches!(
+        catalog.bind_asset_reference(binance_btc.clone(), btc.clone()),
+        Err(MarketCatalogError::UnknownAssetReferenceTarget { .. })
+    ));
+    assert_eq!(catalog.asset_reference_count(), 0);
+
+    catalog
+        .register_asset(asset("asset:bitcoin", "BTC", "Bitcoin"))
+        .unwrap();
+    assert_eq!(
+        catalog.bind_asset_reference(binance_btc.clone(), btc.clone()),
+        Ok(true)
+    );
+    assert_eq!(
+        catalog.bind_asset_reference(binance_btc.clone(), btc.clone()),
+        Ok(false)
+    );
+    assert_eq!(catalog.asset_id_for_reference(&binance_btc), Some(&btc));
+    assert_eq!(catalog.asset_reference_count(), 1);
+}
+
+#[test]
+fn exchange_asset_references_are_exchange_scoped_and_conflicts_do_not_mutate() {
+    let mut catalog = MarketCatalog::new();
+    catalog
+        .register_asset(asset("asset:bitcoin", "BTC", "Bitcoin"))
+        .unwrap();
+    catalog
+        .register_asset(asset("asset:wrapped-bitcoin", "BTC", "Wrapped Bitcoin"))
+        .unwrap();
+
+    let binance_btc = ExchangeAssetReference::new(Exchange::Binance, "BTC").unwrap();
+    let okx_btc = ExchangeAssetReference::new(Exchange::Okx, "BTC").unwrap();
+    let bitcoin = AssetId::new("asset:bitcoin").unwrap();
+    let wrapped = AssetId::new("asset:wrapped-bitcoin").unwrap();
+
+    assert_eq!(
+        catalog.bind_asset_reference(binance_btc.clone(), bitcoin.clone()),
+        Ok(true)
+    );
+    assert_eq!(
+        catalog.bind_asset_reference(okx_btc.clone(), wrapped.clone()),
+        Ok(true)
+    );
+    assert_eq!(catalog.asset_id_for_reference(&binance_btc), Some(&bitcoin));
+    assert_eq!(catalog.asset_id_for_reference(&okx_btc), Some(&wrapped));
+    assert!(matches!(
+        catalog.bind_asset_reference(binance_btc.clone(), wrapped),
+        Err(MarketCatalogError::AssetReferenceConflict { .. })
+    ));
+    assert_eq!(catalog.asset_id_for_reference(&binance_btc), Some(&bitcoin));
+    assert_eq!(catalog.asset_reference_count(), 2);
+}
