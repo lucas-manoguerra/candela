@@ -1,0 +1,54 @@
+{
+  "timezone": "UTC",
+  "serverTime": 1735689600000,
+  "symbols": [
+    {
+      "symbol": "BTCUSDT",
+      "pair": "BTCUSDT",
+      "contractType": "PERPETUAL",
+      "deliveryDate": 4133404800000,
+      "onboardDate": 1569398400000,
+      "status": "TRADING",
+      "baseAsset": "BTC",
+      "quoteAsset": "USDT",
+      "marginAsset": "USDT",
+      "pricePrecision": 2,
+      "quantityPrecision": 3,
+      "filters": [
+        { "filterType": "PRICE_FILTER", "minPrice": "0.0100", "maxPrice": "1000000.0000", "tickSize": "0.1000" },
+        { "filterType": "LOT_SIZE", "minQty": "0.001", "maxQty": "1000", "stepSize": "0.001" },
+        { "filterType": "MARKET_LOT_SIZE", "minQty": "0.001", "maxQty": "100", "stepSize": "0.001" },
+        { "filterType": "MIN_NOTIONAL", "notional": "5" }
+      ]
+    },
+    {
+      "symbol": "BTCUSDT_250328",
+      "pair": "BTCUSDT",
+      "contractType": "CURRENT_QUARTER",
+      "deliveryDate": 1743148800000,
+      "onboardDate": 1735689600000,
+      "status": "PENDING_TRADING",
+      "baseAsset": "BTC",
+      "quoteAsset": "USDT",
+      "marginAsset": "USDT",
+      "pricePrecision": 2,
+      "quantityPrecision": 3,
+      "filters": [
+        { "filterType": "PRICE_FILTER", "minPrice": "0", "maxPrice": "0", "tickSize": "0.1" },
+        { "filterType": "LOT_SIZE", "minQty": "0.001", "maxQty": "1000", "stepSize": "0.001" }
+      ]
+    },
+    {
+      "symbol": "FUTUREUNKNOWN",
+      "pair": "FUTUREUNKNOWN",
+      "contractType": "FUTURE_NEW_TYPE",
+      "deliveryDate": 0,
+      "onboardDate": 0,
+      "status": "FUTURE_STATUS",
+      "baseAsset": "NEW",
+      "quoteAsset": "USDT",
+      "marginAsset": "USDT",
+      "filters": []
+    }
+  ]
+}
