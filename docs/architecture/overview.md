@@ -30,6 +30,16 @@ The application composition root may depend on core capabilities and infrastruct
 
 These are validated value types, not provider DTOs. They do not perform symbol resolution, ID generation, normalization, serialization, or market-data access. The domain intentionally does not yet define asset classes, contract metadata, price precision, or trading calendars.
 
+## Timeframe model
+
+`candela-domain::timeframe` distinguishes elapsed-time intervals from calendar intervals:
+
+- `FixedInterval` stores a positive `std::time::Duration` without losing subsecond precision.
+- `CalendarInterval` stores a positive multiplier and a `CalendarUnit` (`Day`, `Week`, `Month`, `Quarter`, or `Year`).
+- `Timeframe` keeps the two interval domains distinct.
+
+The value model does not resolve timezone, exchange sessions, holidays, daylight-saving transitions, or calendar boundaries. Those responsibilities belong to a later market-calendar/session adapter. Tick-, volume-, range-, and price-based bars are separate aggregation modes, not timeframes. See [ADR-0005](../decisions/0005-timeframe-semantics.md).
+
 ## Error handling and observability
 
 The executable composition root owns the global `tracing-subscriber` setup and uses `anyhow` for startup/workflow error context. Reusable domain APIs retain concrete error types (typically derived with `thiserror`). Libraries must never install a global subscriber. See [ADR-0003](../decisions/0003-error-handling-and-observability.md).
