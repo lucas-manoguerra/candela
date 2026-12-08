@@ -7,6 +7,7 @@ mod identifier;
 mod listing;
 mod listing_catalog;
 mod market_catalog;
+mod quantity_unit;
 mod symbol;
 mod trading_rules;
 mod trading_rules_catalog;
@@ -18,6 +19,7 @@ pub use identifier::{IdentifierError, InstrumentId, VenueId};
 pub use listing::InstrumentListing;
 pub use listing_catalog::{ListingCatalog, ListingCatalogError};
 pub use market_catalog::{MarketCatalog, MarketCatalogError};
+pub use quantity_unit::{ContractSize, ContractSizeError, OrderQuantityUnit};
 pub use symbol::Symbol;
 pub use trading_rules::{
     InstrumentTradingRules, MinimumNotional, MinimumQuantity, PriceIncrement, QuantityIncrement,
