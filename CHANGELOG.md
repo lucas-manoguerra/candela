@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+- Add calendar-aligned `TradingPeriod` boundaries for day, ISO-week, month, quarter, and year intervals, using deterministic epoch anchors and keeping session resolution separate.
+
 - Add validated date-specific market-calendar closures and replacement session schedules, with explicit DST policies and overnight-boundary semantics.
 
 - Add `MarketCalendar` to compose recurring session templates in a shared timezone, reject weekly overlaps including overnight/week-boundary conflicts, and resolve sessions in UTC order.

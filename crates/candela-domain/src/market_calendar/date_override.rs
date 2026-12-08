@@ -26,6 +26,18 @@ impl TradingDate {
         })
     }
 
+    pub(super) fn to_civil(self) -> Date {
+        Date::new(self.year as i16, self.month as i8, self.day as i8)
+            .expect("TradingDate is validated at construction")
+    }
+
+    pub(super) fn from_civil(date: Date) -> Result<Self, TradingDateError> {
+        Self::new(
+            i32::from(date.year()),
+            u8::try_from(date.month()).map_err(|_| TradingDateError)?,
+            u8::try_from(date.day()).map_err(|_| TradingDateError)?,
+        )
+    }
     /// Returns the Gregorian year.
     pub const fn year(self) -> i32 {
         self.year

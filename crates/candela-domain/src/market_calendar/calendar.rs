@@ -6,6 +6,7 @@ use thiserror::Error;
 use super::{
     ResolvedSession, SessionEndDay, SessionResolutionError, SessionTemplate, TimeZoneId, Weekday,
     date_override::{MarketDateOverride, OverrideSession, TradingDate},
+    period::{TradingPeriod, TradingPeriodError, containing_period},
     resolve_boundary,
 };
 
@@ -67,6 +68,19 @@ impl MarketCalendar {
         Ok(self)
     }
 
+    /// Returns the calendar-aligned local date range containing `date`.
+    ///
+    /// Day periods are anchored at 1970-01-01, week periods at ISO Monday
+    /// 1970-01-05, and month, quarter, and year periods at January 1970.
+    /// This computes civil-date alignment only; callers resolve actual sessions
+    /// with `resolve_on`, so closures and exceptional schedules remain authoritative.
+    pub fn period_containing(
+        &self,
+        interval: crate::timeframe::CalendarInterval,
+        date: TradingDate,
+    ) -> Result<TradingPeriod, TradingPeriodError> {
+        containing_period(interval, date)
+    }
     /// Returns the IANA timezone shared by all recurring session templates.
     pub fn timezone(&self) -> &TimeZoneId {
         self.sessions[0].timezone()
