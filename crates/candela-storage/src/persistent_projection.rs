@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use candela_domain::market_data::{
-    MarketTradeEvent, MarketTradeProjection, MarketTradeProjectionUpdate,
+    MarketTimestamp, MarketTrade, MarketTradeEvent, MarketTradeId, MarketTradeProjection,
+    MarketTradeProjectionUpdate, Price, TradeRevision, TradeSourceIdentity, Volume,
 };
 
 use crate::{
@@ -9,6 +10,37 @@ use crate::{
     provider_message::{IngestedTradeDisposition, ProviderMessageKey},
     sqlite_store::{AppendDisposition, SqliteTradeEventStore},
 };
+
+/// Validated domain inputs used when the storage coordinator assigns a fallback sequence.
+pub struct NewTrade {
+    trade_id: MarketTradeId,
+    revision: TradeRevision,
+    source_identity: Option<TradeSourceIdentity>,
+    timestamp: MarketTimestamp,
+    price: Price,
+    volume: Volume,
+}
+
+impl NewTrade {
+    /// Creates a new trade request without assigning its ordering sequence.
+    pub const fn new(
+        trade_id: MarketTradeId,
+        revision: TradeRevision,
+        source_identity: Option<TradeSourceIdentity>,
+        timestamp: MarketTimestamp,
+        price: Price,
+        volume: Volume,
+    ) -> Self {
+        Self {
+            trade_id,
+            revision,
+            source_identity,
+            timestamp,
+            price,
+            volume,
+        }
+    }
+}
 
 /// Result of durably applying a provider message to the trade projection.
 pub struct IngestedTradeUpdate {
@@ -106,6 +138,76 @@ impl SqliteMarketTradeProjection {
         }
     }
 
+    /// Creates and durably applies a new trade using the next per-instrument fallback sequence.
+    ///
+    /// The sequence is selected from the recovered high-water mark and becomes durable only
+    /// with the event append. The per-instrument writer lock prevents another coordinator from
+    /// allocating the same value between selection and commit. Failed validation or persistence
+    /// does not consume the candidate sequence.
+    pub fn apply_new_trade(
+        &mut self,
+        new_trade: NewTrade,
+    ) -> Result<MarketTradeProjectionUpdate, StorageError> {
+        let event = self.new_trade_event(new_trade)?;
+        self.apply(event)
+    }
+
+    /// Creates and durably applies a new provider trade with fallback sequence allocation.
+    ///
+    /// The provider message key, canonical event, and high-water mark are committed atomically.
+    /// Retrying the same key and input reuses the original event and sequence. Provider-supplied
+    /// ordering values should instead be passed through `apply_ingested`.
+    pub fn apply_ingested_new_trade(
+        &mut self,
+        key: ProviderMessageKey,
+        new_trade: NewTrade,
+    ) -> Result<IngestedTradeUpdate, StorageError> {
+        if let Some(existing) = self.store.existing_provider_event(&key)? {
+            let matches_request = match &existing {
+                MarketTradeEvent::New {
+                    trade_id,
+                    revision,
+                    source_identity,
+                    trade,
+                } => {
+                    trade_id == &new_trade.trade_id
+                        && *revision == new_trade.revision
+                        && source_identity == &new_trade.source_identity
+                        && trade.timestamp() == new_trade.timestamp
+                        && trade.price() == new_trade.price
+                        && trade.volume() == new_trade.volume
+                }
+                MarketTradeEvent::Corrected { .. } | MarketTradeEvent::Cancelled { .. } => false,
+            };
+            if !matches_request {
+                return Err(StorageError::ProviderMessageConflict {
+                    source_id: key.source_id().to_string(),
+                    message_id: key.message_id().to_string(),
+                });
+            }
+            return self.apply_ingested(key, existing);
+        }
+
+        let event = self.new_trade_event(new_trade)?;
+        self.apply_ingested(key, event)
+    }
+
+    fn new_trade_event(&self, new_trade: NewTrade) -> Result<MarketTradeEvent, StorageError> {
+        let sequence = self.store.next_trade_sequence()?;
+        let trade = MarketTrade::new(
+            new_trade.timestamp,
+            sequence,
+            new_trade.price,
+            new_trade.volume,
+        );
+        Ok(MarketTradeEvent::New {
+            trade_id: new_trade.trade_id,
+            revision: new_trade.revision,
+            source_identity: new_trade.source_identity,
+            trade,
+        })
+    }
+
     /// Applies one normalized provider message with durable message-level deduplication.
     ///
     /// The provider message key and canonical lifecycle event are committed in one
@@ -166,6 +268,7 @@ impl SqliteMarketTradeProjection {
                 StorageError::RecoveryAggregation(source)
             }
         })?;
+        store.validate_trade_sequence_state()?;
         Ok(Self {
             store,
             projection: recovered,
