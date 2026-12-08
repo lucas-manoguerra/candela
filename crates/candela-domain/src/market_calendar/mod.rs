@@ -339,3 +339,6 @@ pub enum SessionResolutionError {
     #[error("resolved session must have a positive elapsed duration")]
     NonPositiveResolvedSession,
 }
+
+mod calendar;
+pub use calendar::{MarketCalendar, MarketCalendarError, MarketCalendarResolutionError};
