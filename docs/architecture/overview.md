@@ -20,7 +20,7 @@ The application composition root may depend on core capabilities and infrastruct
 
 ## Error handling and observability
 
-The executable composition root owns the global `tracing-subscriber` setup and uses `anyhow` for startup/workflow error context. Reusable domain APIs retain concrete error types (typically derived with `thiserror`). Libraries must never install a global subscriber. See [ADR-0002](../decisions/0002-error-handling-and-observability.md).
+The executable composition root owns the global `tracing-subscriber` setup and uses `anyhow` for startup/workflow error context. Reusable domain APIs retain concrete error types (typically derived with `thiserror`). Libraries must never install a global subscriber. See [ADR-0003](../decisions/0003-error-handling-and-observability.md).
 
 ## Current status
 
