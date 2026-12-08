@@ -6,7 +6,7 @@ use crate::market::AssetCode;
 
 use crate::market_data::{MarketTimestamp, Notional, Price, Volume};
 
-use super::InstrumentListing;
+use super::{InstrumentListing, OrderQuantityUnit};
 
 /// Errors returned when a trading-rules snapshot contains invalid constraints.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
@@ -20,6 +20,9 @@ pub enum TradingRulesError {
     /// A quantity increment must be strictly positive.
     #[error("quantity increment must be greater than zero")]
     ZeroQuantityIncrement,
+    /// Spot order quantities cannot be denominated in derivative contracts.
+    #[error("spot order quantity must be denominated in the base asset")]
+    ContractQuantityForSpot,
 }
 
 /// Monotonically increasing revision assigned to a listing's rules history.
@@ -147,6 +150,7 @@ pub struct InstrumentTradingRules {
     observed_at: MarketTimestamp,
     price_increment: PriceIncrement,
     quantity_increment: QuantityIncrement,
+    quantity_unit: OrderQuantityUnit,
     minimum_quantity: Option<MinimumQuantity>,
     minimum_notional: Option<MinimumNotional>,
     status: TradingStatus,
@@ -155,26 +159,34 @@ pub struct InstrumentTradingRules {
 impl InstrumentTradingRules {
     /// Creates an immutable rules snapshot for an exchange listing.
     #[allow(clippy::too_many_arguments)]
-    pub const fn new(
+    pub fn new(
         listing: InstrumentListing,
         revision: RulesRevision,
         observed_at: MarketTimestamp,
         price_increment: PriceIncrement,
         quantity_increment: QuantityIncrement,
+        quantity_unit: OrderQuantityUnit,
         minimum_quantity: Option<MinimumQuantity>,
         minimum_notional: Option<MinimumNotional>,
         status: TradingStatus,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, TradingRulesError> {
+        if matches!(listing.product(), crate::market::MarketProduct::Spot)
+            && matches!(&quantity_unit, OrderQuantityUnit::Contracts(_))
+        {
+            return Err(TradingRulesError::ContractQuantityForSpot);
+        }
+
+        Ok(Self {
             listing,
             revision,
             observed_at,
             price_increment,
             quantity_increment,
+            quantity_unit,
             minimum_quantity,
             minimum_notional,
             status,
-        }
+        })
     }
 
     /// Returns the listing these rules apply to.
@@ -197,12 +209,17 @@ impl InstrumentTradingRules {
         self.price_increment
     }
 
-    /// Returns the exact minimum quantity movement.
+    /// Returns the unit used by the quantity increment and minimum quantity.
+    pub const fn quantity_unit(&self) -> &OrderQuantityUnit {
+        &self.quantity_unit
+    }
+
+    /// Returns the exact minimum quantity movement in `quantity_unit`.
     pub const fn quantity_increment(&self) -> QuantityIncrement {
         self.quantity_increment
     }
 
-    /// Returns the minimum base-asset quantity.
+    /// Returns the minimum quantity in `quantity_unit`.
     pub const fn minimum_quantity(&self) -> Option<MinimumQuantity> {
         self.minimum_quantity
     }
