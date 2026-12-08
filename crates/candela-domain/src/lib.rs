@@ -5,6 +5,7 @@
 
 pub mod instrument;
 pub mod market_calendar;
+pub mod market_data;
 pub mod timeframe;
 pub mod watchlist;
 
