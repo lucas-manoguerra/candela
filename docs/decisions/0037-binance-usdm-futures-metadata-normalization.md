@@ -18,6 +18,7 @@ The provider-neutral ingestion crate already parses Spot metadata. USD-M Futures
 - Preserve base, quote, and margin asset tickers separately. Do not infer canonical `AssetId`, settlement identity, or derivative economic equivalence from ticker strings.
 - Parse `PRICE_FILTER`, `LOT_SIZE`, `MARKET_LOT_SIZE`, and `MIN_NOTIONAL` independently. Zero-valued disabled price bounds, price ticks, quantity maxima, and quantity steps are represented as absent constraints.
 - Ignore unknown filter types while rejecting duplicate recognized filters and duplicate exact symbols.
+- Expose the symbol quote asset as the denomination of order notional values (price multiplied by quantity), without resolving it to a canonical asset identity.
 - Do not interpret `pricePrecision` or `quantityPrecision` as tick size or step size.
 - Keep transport, authentication, canonical identity resolution, and catalog mutation outside this parser.
 

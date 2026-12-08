@@ -57,6 +57,7 @@ fn parses_usdm_perpetual_and_preserves_exact_market_constraints() {
         "100"
     );
     assert_eq!(perpetual.minimum_notional().unwrap().to_string(), "5");
+    assert_eq!(perpetual.notional_asset().as_str(), "USDT");
 }
 
 #[test]

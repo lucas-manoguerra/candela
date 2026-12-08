@@ -176,6 +176,13 @@ impl BinanceUmFuturesInstrument {
     pub const fn minimum_notional(&self) -> Option<Notional> {
         self.minimum_notional
     }
+    /// Returns the quote asset that denominates order notional values.
+    ///
+    /// Binance defines notional as price multiplied by quantity; for USD-M
+    /// symbols this is denominated in the symbol's quote asset.
+    pub fn notional_asset(&self) -> &AssetCode {
+        &self.quote_asset
+    }
 }
 
 /// Recognized USD-M contract lifecycle values.
