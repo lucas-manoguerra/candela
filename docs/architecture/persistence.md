@@ -52,3 +52,7 @@ For a live event, the coordinator first applies it to a cloned projection. If do
 - Snapshots, pruning, encryption, concurrent writers for one instrument, and an adapter-owned online backup API are not part of this first version.
 
 See [ADR-0022](../decisions/0022-durable-trade-event-journal-and-recovery.md) for the decision and trade-offs.
+
+## Provider ingestion boundary
+
+Provider integration is not yet implemented. The accepted design places deterministic normalization and event coordination in a future `candela-ingestion` crate, with transport/SDK code isolated in provider adapters. The adapter maps provider payloads to exact domain values and a stable provider/feed namespace; the coordinator resolves canonical trade identity, lifecycle revision, and deterministic `TradeSequence`, then submits events to the durable projection coordinator. Provider-message deduplication is distinct from lifecycle revision idempotency and requires an atomic inbox-key-plus-event append in storage. A fallback sequence allocator likewise requires durable transactional state. Until those capabilities exist, the system must not claim exactly-once processing or restart-stable fallback sequence assignment. See [ADR-0023](../decisions/0023-provider-neutral-market-data-ingestion.md).
