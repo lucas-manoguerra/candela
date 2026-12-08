@@ -28,7 +28,7 @@ The application composition root may depend on core capabilities and infrastruct
 - `VenueId`: opaque venue identity, not restricted to MIC codes.
 - `Instrument`: identity plus symbol and optional venue association.
 
-These are validated value types, not provider DTOs. They do not perform symbol resolution, ID generation, normalization, serialization, or market-data access. The domain intentionally does not yet define asset classes, contract metadata, price precision, or trading calendars.
+These are validated value types, not provider DTOs. They do not perform symbol resolution, ID generation, normalization, serialization, or market-data access. The domain intentionally does not yet define asset classes, contract metadata, or price precision.
 
 ## Timeframe model
 
@@ -38,15 +38,24 @@ These are validated value types, not provider DTOs. They do not perform symbol r
 - `CalendarInterval` stores a positive multiplier and a `CalendarUnit` (`Day`, `Week`, `Month`, `Quarter`, or `Year`).
 - `Timeframe` keeps the two interval domains distinct.
 
-The value model does not resolve timezone, exchange sessions, holidays, daylight-saving transitions, or calendar boundaries. Those responsibilities belong to a later market-calendar/session adapter. Tick-, volume-, range-, and price-based bars are separate aggregation modes, not timeframes. See [ADR-0005](../decisions/0005-timeframe-semantics.md).
+The value model does not resolve timezone, exchange sessions, holidays, daylight-saving transitions, or calendar boundaries. Tick-, volume-, range-, and price-based bars are separate aggregation modes, not timeframes. See [ADR-0005](../decisions/0005-timeframe-semantics.md).
+
+## Market calendar and recurring sessions
+
+`candela-domain::market_calendar` defines a timezone-aware weekly session primitive:
+
+- `TimeZoneId` validates an IANA timezone identifier.
+- `LocalTime` represents a wall-clock boundary independently of any date or UTC offset.
+- `TradingDays` defines the weekdays on which a session starts.
+- `SessionTemplate` represents one same-day, overnight, or full-day recurring window.
+- `DstDisambiguation` requires an explicit policy for local boundaries in DST gaps or folds.
+- `ResolvedSession` exposes the concrete UTC interval as signed Unix nanoseconds.
+
+Jiff is used internally for Gregorian date validation, IANA timezone lookup, and DST-aware resolution. The public domain API does not expose Jiff types. The workspace enables the zoneinfo and platform-bundled timezone database features without enabling system-local-time discovery. This module intentionally does not model holidays, early closes, special dates, split sessions, or exchange-specific rules yet. See [ADR-0007](../decisions/0007-timezone-aware-trading-sessions.md).
 
 ## Watchlist model
 
-`candela-domain::watchlist` stores an ordered, duplicate-free sequence of stable `InstrumentId` values.
-`WatchlistId` is opaque and supplied by the application/persistence boundary; `WatchlistName` is
-validated and preserved without normalization. Add, remove, move, rename, and exact-permutation reorder
-operations preserve the model invariants. The domain does not own symbol resolution, persistence, folders,
-synchronization, or UI behavior. See [ADR-0006](../decisions/0006-watchlist-domain-model.md).
+`candela-domain::watchlist` stores an ordered, duplicate-free sequence of stable `InstrumentId` values. `WatchlistId` is opaque and supplied by the application/persistence boundary; `WatchlistName` is validated and preserved without normalization. Add, remove, move, rename, and exact-permutation reorder operations preserve the model invariants. The domain does not own symbol resolution, persistence, folders, synchronization, or UI behavior. See [ADR-0006](../decisions/0006-watchlist-domain-model.md).
 
 ## Error handling and observability
 
