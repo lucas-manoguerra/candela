@@ -47,6 +47,18 @@ pub enum MarketCatalogError {
     /// The same stable instrument ID was registered with different metadata.
     #[error("instrument `{0}` is already registered with different metadata")]
     InstrumentConflict(InstrumentId),
+    /// A spot asset pair is already assigned to another canonical instrument ID.
+    #[error(
+        "spot asset pair `{base_asset}/{quote_asset}` is already assigned to instrument `{existing}`"
+    )]
+    SpotInstrumentIdentityConflict {
+        /// Base asset identity in the conflicting pair.
+        base_asset: AssetId,
+        /// Quote asset identity in the conflicting pair.
+        quote_asset: AssetId,
+        /// Existing canonical instrument identity.
+        existing: InstrumentId,
+    },
     /// Listing product classification differs from its canonical instrument.
     #[error("listing product does not match canonical instrument `{0}`")]
     ProductKindMismatch(InstrumentId),
@@ -68,9 +80,25 @@ pub enum MarketCatalogError {
 pub struct MarketCatalog {
     assets: BTreeMap<AssetId, Asset>,
     instruments: BTreeMap<InstrumentId, CanonicalInstrument>,
+    spot_instruments: BTreeMap<SpotInstrumentKey, InstrumentId>,
     asset_references: BTreeMap<ExchangeAssetReference, AssetId>,
     listings: ListingCatalog,
     trading_rules: TradingRulesCatalog,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct SpotInstrumentKey {
+    base_asset: AssetId,
+    quote_asset: AssetId,
+}
+
+impl SpotInstrumentKey {
+    fn new(base_asset: &AssetId, quote_asset: &AssetId) -> Self {
+        Self {
+            base_asset: base_asset.clone(),
+            quote_asset: quote_asset.clone(),
+        }
+    }
 }
 
 impl MarketCatalog {
@@ -161,7 +189,22 @@ impl MarketCatalog {
             };
         }
 
+        let spot_key = (instrument.kind() == InstrumentKind::Spot)
+            .then(|| SpotInstrumentKey::new(instrument.base_asset(), instrument.quote_asset()));
+        if let Some(key) = &spot_key
+            && let Some(existing) = self.spot_instruments.get(key)
+        {
+            return Err(MarketCatalogError::SpotInstrumentIdentityConflict {
+                base_asset: key.base_asset.clone(),
+                quote_asset: key.quote_asset.clone(),
+                existing: existing.clone(),
+            });
+        }
+
         self.listings.register_instrument(id.clone());
+        if let Some(key) = spot_key {
+            self.spot_instruments.insert(key, id.clone());
+        }
         self.instruments.insert(id, instrument);
         Ok(true)
     }
@@ -169,6 +212,20 @@ impl MarketCatalog {
     /// Returns a canonical instrument by its stable identity.
     pub fn instrument(&self, id: &InstrumentId) -> Option<&CanonicalInstrument> {
         self.instruments.get(id)
+    }
+
+    /// Resolves an exact spot base/quote asset pair to its registered instrument ID.
+    ///
+    /// Asset identities, not tickers or exchange symbols, define the pair. The
+    /// catalog never creates an ID; callers must explicitly register the canonical
+    /// instrument first. Derivative identity is intentionally not inferred here.
+    pub fn spot_instrument_id(
+        &self,
+        base_asset: &AssetId,
+        quote_asset: &AssetId,
+    ) -> Option<&InstrumentId> {
+        self.spot_instruments
+            .get(&SpotInstrumentKey::new(base_asset, quote_asset))
     }
 
     /// Registers an exchange listing after checking canonical product classification.
