@@ -37,12 +37,12 @@ The `candela-domain` crate currently provides:
 - Instrument identity and listing primitives (`InstrumentId`, `Symbol`, `VenueId`, and `Instrument`).
 - Time-based aggregation intervals (`Timeframe`, `FixedInterval`, `CalendarInterval`, and `CalendarUnit`). Fixed intervals represent elapsed durations; calendar intervals preserve calendar units and defer timezone/session alignment to a dedicated market-calendar policy.
 - Timezone-aware recurring sessions (`TimeZoneId`, `LocalTime`, `TradingDays`, and `SessionTemplate`). Session boundaries are resolved for concrete dates with explicit daylight-saving disambiguation; overnight and full-day sessions are supported.
-- Weekly market calendars (`MarketCalendar`) compose multiple session templates in one timezone, reject recurring overlaps (including overnight and week-boundary conflicts), and resolve each trading date into UTC-ordered session intervals.
+- Weekly market calendars (`MarketCalendar`) compose multiple session templates in one timezone, reject recurring overlaps (including overnight and week-boundary conflicts), and resolve each trading date into UTC-ordered session intervals. Date-specific overrides (`TradingDate`, `MarketDateOverride`, and `OverrideSession`) support full-day closures and replacement schedules for delayed opens, early closes, and exceptional sessions.
 - Ordered watchlists (`WatchlistId`, `WatchlistName`, and `Watchlist`) keyed by stable `InstrumentId` values, with duplicate-free membership and explicit display order.
 
-Jiff is used internally for IANA timezone lookup, Gregorian date validation, and DST-aware conversion. Its types are not exposed by the domain API. The weekly schedule does not yet include exchange holidays, early closes, or exceptional-date overrides; these are planned as a separate calendar layer. See [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md) and [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md).
+Jiff is used internally for IANA timezone lookup, Gregorian date validation, and DST-aware conversion. Its types are not exposed by the domain API. The domain provides explicit date-specific closures and replacement schedules, but does not include exchange holiday datasets, recurring holiday rules, exchange identifiers, or external calendar-data provenance. A closure suppresses sessions starting on that date but does not cancel an overnight session started on the preceding date. See [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md), [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md), and [ADR-0009](docs/decisions/0009-date-specific-market-calendar-overrides.md).
 
-These types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence. See the [architecture overview](docs/architecture/overview.md), [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), [ADR-0005](docs/decisions/0005-timeframe-semantics.md), [ADR-0006](docs/decisions/0006-watchlist-domain-model.md), [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md), and [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md).
+These types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence. See the [architecture overview](docs/architecture/overview.md), [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), [ADR-0005](docs/decisions/0005-timeframe-semantics.md), [ADR-0006](docs/decisions/0006-watchlist-domain-model.md), [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md), [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md), and [ADR-0009](docs/decisions/0009-date-specific-market-calendar-overrides.md).
 
 ## Requirements
 
@@ -80,6 +80,7 @@ cargo run -p candela-app
 - [ADR-0006: Watchlist domain model](docs/decisions/0006-watchlist-domain-model.md)
 - [ADR-0007: Timezone-aware trading sessions](docs/decisions/0007-timezone-aware-trading-sessions.md)
 - [ADR-0008: Weekly market calendar composition](docs/decisions/0008-weekly-market-calendar-composition.md)
+- [ADR-0009: Date-specific market calendar overrides](docs/decisions/0009-date-specific-market-calendar-overrides.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 
