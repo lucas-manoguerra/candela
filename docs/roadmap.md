@@ -25,3 +25,5 @@ Binance Spot exchangeInfo now has an isolated JSON normalizer that preserves exa
 
 
 Exchange-scoped asset identity bindings now map exact provider references to explicitly registered canonical `AssetId` values. They reject unknown targets and conflicting rebinds, and never infer identity from ticker equality; see [ADR-0034](decisions/0034-exchange-scoped-asset-identity-bindings.md). Canonical instrument resolution, mapping provenance, and durable reference history remain separate follow-up work.
+
+Canonical Spot instrument lookup now uses the ordered pair of stable base/quote `AssetId` values and rejects duplicate canonical IDs for that pair; provider symbols remain listing metadata. Derivative identity resolution is deliberately deferred until contract denomination, margin, settlement, and expiry can be compared using sufficiently stable identities. See [ADR-0035](decisions/0035-canonical-spot-instrument-identity.md).
