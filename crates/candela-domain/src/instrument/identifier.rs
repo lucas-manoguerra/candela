@@ -2,13 +2,15 @@ use std::fmt;
 
 use thiserror::Error;
 
+use crate::validation::is_valid_non_empty_trimmed_text;
+
 /// Error returned when an identifier is empty or contains invalid whitespace.
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
 #[error("identifier must be non-empty and contain no surrounding or control whitespace")]
 pub struct IdentifierError;
 
 fn validate_identifier(value: &str) -> Result<(), IdentifierError> {
-    if value.is_empty() || value.trim() != value || value.chars().any(char::is_control) {
+    if !is_valid_non_empty_trimmed_text(value) {
         return Err(IdentifierError);
     }
 

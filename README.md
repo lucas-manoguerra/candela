@@ -32,16 +32,16 @@ Candela is a cross-platform desktop trading terminal being developed primarily i
 
 ## Domain foundation
 
-The `candela-domain` crate currently provides instrument identity and listing primitives
-(`InstrumentId`, `Symbol`, `VenueId`, and `Instrument`), plus time-based aggregation intervals
-(`Timeframe`, `FixedInterval`, `CalendarInterval`, and `CalendarUnit`). Fixed intervals represent
-elapsed durations; calendar intervals preserve calendar units and defer timezone/session alignment
-to a dedicated market-calendar policy.
+The `candela-domain` crate currently provides:
 
-These types deliberately do not depend on GPUI, market-data providers, network protocols, or
-persistence. See the [architecture overview](docs/architecture/overview.md),
-[ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), and
-[ADR-0005](docs/decisions/0005-timeframe-semantics.md).
+- Instrument identity and listing primitives (`InstrumentId`, `Symbol`, `VenueId`, and `Instrument`).
+- Time-based aggregation intervals (`Timeframe`, `FixedInterval`, `CalendarInterval`, and
+  `CalendarUnit`). Fixed intervals represent elapsed durations; calendar intervals preserve
+  calendar units and defer timezone/session alignment to a dedicated market-calendar policy.
+- Ordered watchlists (`WatchlistId`, `WatchlistName`, and `Watchlist`) keyed by stable
+  `InstrumentId` values, with duplicate-free membership and explicit display order.
+
+These types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence. See the [architecture overview](docs/architecture/overview.md), [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md), [ADR-0005](docs/decisions/0005-timeframe-semantics.md), and [ADR-0006](docs/decisions/0006-watchlist-domain-model.md).
 
 ## Requirements
 
@@ -76,6 +76,7 @@ cargo run -p candela-app
 - [ADR-0003: Error handling and observability](docs/decisions/0003-error-handling-and-observability.md)
 - [ADR-0004: Domain crate and instrument identity](docs/decisions/0004-domain-crate-and-instrument-identity.md)
 - [ADR-0005: Timeframe semantics](docs/decisions/0005-timeframe-semantics.md)
+- [ADR-0006: Watchlist domain model](docs/decisions/0006-watchlist-domain-model.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 

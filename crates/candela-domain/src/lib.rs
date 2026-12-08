@@ -8,3 +8,6 @@
 
 pub mod instrument;
 pub mod timeframe;
+pub mod watchlist;
+
+mod validation;
