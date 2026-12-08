@@ -1,6 +1,7 @@
 //! Instrument identity and market-facing listing metadata.
 
 mod asset;
+mod asset_reference;
 mod canonical;
 mod entity;
 mod identifier;
@@ -13,6 +14,7 @@ mod trading_rules;
 mod trading_rules_catalog;
 
 pub use asset::{Asset, AssetError, AssetId};
+pub use asset_reference::ExchangeAssetReference;
 pub use canonical::{CanonicalInstrument, InstrumentKind};
 pub use entity::Instrument;
 pub use identifier::{IdentifierError, InstrumentId, VenueId};
