@@ -2,7 +2,7 @@
 
 Candela is a cross-platform desktop trading terminal being developed primarily in Rust, with GPUI as the intended desktop UI framework.
 
-> **Status:** early development. This repository currently contains the workspace foundation only; it is not yet a usable trading application.
+> **Status:** early development. This repository contains the workspace and initial domain foundations; it is not yet a usable trading application.
 
 ## Project goals
 
@@ -17,7 +17,8 @@ Candela is a cross-platform desktop trading terminal being developed primarily i
 .
 |-- .github/
 |-- crates/
-|   |-- candela-app/
+|   |-- candela-app/       # Executable composition root
+|   |-- candela-domain/    # Framework- and provider-independent domain types
 |-- docs/
 |   |-- architecture/
 |   |-- decisions/
@@ -29,7 +30,10 @@ Candela is a cross-platform desktop trading terminal being developed primarily i
 |-- README.md
 ~~~
 
-The workspace intentionally starts with one crate. New crates will be added when a responsibility and dependency boundary are clear, rather than creating empty placeholder packages.
+## Domain foundation
+
+The `candela-domain` crate currently provides instrument identity and listing primitives: `InstrumentId`, `Symbol`, `VenueId`, and `Instrument`. These types deliberately do not depend on GPUI, market-data providers, network protocols, or persistence. See the [architecture overview](docs/architecture/overview.md) and [ADR-0004](docs/decisions/0004-domain-crate-and-instrument-identity.md).
+
 ## Requirements
 
 - Stable Rust (see `rust-toolchain.toml`).
@@ -47,6 +51,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-targets --all-features
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo run -p candela-app
 ```
 
@@ -60,8 +65,10 @@ cargo run -p candela-app
 - [ADR-0001: Initial workspace boundaries](docs/decisions/0001-workspace-boundaries.md)
 - [ADR-0002: GPUI dependency policy](docs/decisions/0002-gpui-dependency-policy.md)
 - [ADR-0003: Error handling and observability](docs/decisions/0003-error-handling-and-observability.md)
+- [ADR-0004: Domain crate and instrument identity](docs/decisions/0004-domain-crate-and-instrument-identity.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
+
 ## Related project
 
 The native charting engine is developed independently in [`candela-chart`](https://github.com/lucas-manoguerra/candela-chart).
