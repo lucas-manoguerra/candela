@@ -83,7 +83,11 @@ impl<'a> MarketTradeAggregator<'a> {
             match current.take() {
                 Some(mut accumulator) => match bar_time.cmp_same_domain(accumulator.time) {
                     Some(Ordering::Equal) => {
-                        accumulator.push(trade, trade_index)?;
+                        if !accumulator.push(trade) {
+                            return Err(MarketTradeAggregationError::VolumeOverflow {
+                                trade_index,
+                            });
+                        }
                         current = Some(accumulator);
                     }
                     Some(Ordering::Greater) => {
@@ -107,7 +111,7 @@ impl<'a> MarketTradeAggregator<'a> {
     }
 }
 
-fn fixed_bar_time(
+pub(super) fn fixed_bar_time(
     interval: FixedInterval,
     session: crate::market_calendar::ResolvedSession,
     timestamp: MarketTimestamp,
@@ -132,7 +136,8 @@ fn fixed_bar_time(
     ))
 }
 
-struct BarAccumulator {
+#[derive(Clone, Copy)]
+pub(super) struct BarAccumulator {
     time: BarTime,
     open: Price,
     high: Price,
@@ -142,7 +147,7 @@ struct BarAccumulator {
 }
 
 impl BarAccumulator {
-    fn new(time: BarTime, trade: MarketTrade) -> Self {
+    pub(super) fn new(time: BarTime, trade: MarketTrade) -> Self {
         Self {
             time,
             open: trade.price(),
@@ -153,22 +158,18 @@ impl BarAccumulator {
         }
     }
 
-    fn push(
-        &mut self,
-        trade: MarketTrade,
-        trade_index: usize,
-    ) -> Result<(), MarketTradeAggregationError> {
+    pub(super) fn push(&mut self, trade: MarketTrade) -> bool {
+        let Some(volume) = self.volume.checked_add(trade.volume()) else {
+            return false;
+        };
         self.high = self.high.max(trade.price());
         self.low = self.low.min(trade.price());
         self.close = trade.price();
-        self.volume = self
-            .volume
-            .checked_add(trade.volume())
-            .ok_or(MarketTradeAggregationError::VolumeOverflow { trade_index })?;
-        Ok(())
+        self.volume = volume;
+        true
     }
 
-    fn finish(self) -> Result<MarketBar, MarketTradeAggregationError> {
+    pub(super) fn finish(self) -> Result<MarketBar, OhlcError> {
         let ohlc = Ohlc::new(self.open, self.high, self.low, self.close)?;
         Ok(MarketBar::new(self.time, Ohlcv::new(ohlc, self.volume)))
     }
