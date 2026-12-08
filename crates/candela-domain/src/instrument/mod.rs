@@ -3,6 +3,7 @@
 mod asset;
 mod asset_reference;
 mod canonical;
+mod canonical_derivative;
 mod entity;
 mod identifier;
 mod listing;
@@ -16,6 +17,9 @@ mod trading_rules_catalog;
 pub use asset::{Asset, AssetError, AssetId};
 pub use asset_reference::ExchangeAssetReference;
 pub use canonical::{CanonicalInstrument, InstrumentKind};
+pub use canonical_derivative::{
+    CanonicalContractSize, CanonicalContractSizeError, CanonicalDerivativeTerms,
+};
 pub use entity::Instrument;
 pub use identifier::{IdentifierError, InstrumentId, VenueId};
 pub use listing::InstrumentListing;
@@ -34,3 +38,6 @@ mod trading_rules_tests;
 
 #[cfg(test)]
 mod market_catalog_tests;
+
+#[cfg(test)]
+mod canonical_derivative_tests;
