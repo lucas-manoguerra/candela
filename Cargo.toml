@@ -9,4 +9,5 @@ version = "0.1.0"
 
 [workspace.dependencies]
 jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-bundle-platform", "tz-fat"] }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
 thiserror = "2.0"
