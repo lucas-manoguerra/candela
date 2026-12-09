@@ -8,5 +8,5 @@ description = "Provider-neutral market metadata ingestion coordination for Cande
 
 [dependencies]
 candela-domain = { path = "../candela-domain" }
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["arbitrary_precision"] }
 thiserror.workspace = true
