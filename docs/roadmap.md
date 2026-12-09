@@ -39,3 +39,6 @@ Binance COIN-M Futures exchangeInfo now has an isolated normalizer preserving qu
 
 
 OKX Spot public instrument metadata now has an isolated API v5 normalizer. It preserves exact price/base-quantity increments and minimums, keeps base-denominated limit size separate from USDT-denominated market size and USD-denominated amount limits, and retains raw provider state/rule type. API transport, order-level `tgtCcy`, and canonical identity resolution remain separate; see [ADR-0039](decisions/0039-okx-spot-metadata-normalization.md).
+
+
+OKX SWAP and FUTURES public instrument metadata now have a dedicated derivatives normalizer. It preserves linear/inverse contract classification, settlement/margin currency, exact `ctVal` denomination, raw validated `ctMult`, contract-count trading limits, and raw provider lifecycle fields. SWAP, dated FUTURES, and FUTURES X-Perp are distinguished explicitly; see [ADR-0040](decisions/0040-okx-derivatives-metadata-normalization.md).
