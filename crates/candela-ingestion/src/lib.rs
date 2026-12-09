@@ -21,6 +21,11 @@ pub use providers::binance::um_futures::{
     BinanceUmContractKind, BinanceUmFuturesExchangeInfo, BinanceUmFuturesInstrument,
     BinanceUmFuturesParseError, BinanceUmLotSizeFilter, BinanceUmPriceFilter,
 };
+pub use providers::bybit::linear::{
+    BybitAuctionFeeInfo, BybitLinearContractKind, BybitLinearInstrument, BybitLinearInstruments,
+    BybitLinearLeverageFilter, BybitLinearLotSizeFilter, BybitLinearParseError,
+    BybitLinearPriceFilter, BybitLinearRiskParameters, BybitPreListingInfo, BybitPreListingPhase,
+};
 pub use providers::bybit::spot::{
     BybitSpotInstrument, BybitSpotInstruments, BybitSpotLotSizeFilter, BybitSpotParseError,
     BybitSpotPriceFilter, BybitSpotRiskParameters,

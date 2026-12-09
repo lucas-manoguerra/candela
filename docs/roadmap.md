@@ -72,3 +72,6 @@ Bitunix futures position-tier metadata now has a separate normalizer. It retains
 
 
 Bybit V5 Spot instrument metadata now has an isolated normalizer. It retains provider symbol IDs, raw margin/trading classifications, XStocks multipliers, exact price increments, order quantity/amount limits, deprecated fields, and price-limit ratios without applying undocumented denomination or conversion assumptions. Spot pagination is not implemented because the endpoint does not support it; transport and canonical identity resolution remain separate. See [ADR-0050](decisions/0050-bybit-v5-spot-metadata-normalization.md).
+
+
+Bybit V5 Linear contract metadata now has a separate single-page normalizer. It preserves cursor pagination, explicit perpetual versus dated-futures lifecycle, exact leverage/price/quantity constraints, settlement ticker, funding and capability metadata, and the nested pre-market auction lifecycle. It does not infer margin denomination or native quantity units, and keeps pre-market phases distinct from contract expiry. See [ADR-0051](decisions/0051-bybit-v5-linear-metadata-normalization.md).
