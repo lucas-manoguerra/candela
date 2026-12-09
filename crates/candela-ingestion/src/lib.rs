@@ -88,3 +88,7 @@ pub use providers::bitunix::futures_discovery::{
     BitunixFuturesDiscoveryError,
     to_discovered_instrument as bitunix_futures_to_discovered_instrument,
 };
+
+pub use providers::lbank::linear_discovery::{
+    LbankLinearDiscoveryError, to_discovered_instrument as lbank_linear_to_discovered_instrument,
+};

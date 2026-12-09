@@ -126,3 +126,6 @@ A Bitunix Spot discovery adapter now resolves opaque base/quote provider tickers
 
 
 A Bitunix Futures discovery adapter now maps documented USDT-margined perpetuals using explicit base/quote bindings, base-asset quantity semantics, and USDT linear settlement. It deliberately emits no generic rules because precision values are decimal-place counts rather than ticks or steps, and preserves scheduled delisting separately from expiry. See [ADR-0068](decisions/0068-bitunix-futures-canonical-discovery-adapter.md).
+
+
+An LBank V3 Linear discovery adapter now maps the perpetual product into canonical linear derivatives using explicit base/quote bindings, base-asset quantity semantics, and quote settlement. It retains exact quantity increments but emits no generic rules because no price tick is documented and minOrderAmount has no declared denomination. See [ADR-0069](decisions/0069-lbank-v3-linear-canonical-discovery-adapter.md).
