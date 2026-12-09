@@ -54,3 +54,7 @@ pub use providers::binance::spot_discovery::{
 pub use providers::binance::um_discovery::{
     BinanceUmDiscoveryError, to_discovered_instrument as binance_um_to_discovered_instrument,
 };
+
+pub use providers::binance::coinm_discovery::{
+    BinanceCoinmDiscoveryError, to_discovered_instrument as binance_coinm_to_discovered_instrument,
+};

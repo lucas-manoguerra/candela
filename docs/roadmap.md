@@ -102,3 +102,6 @@ A Binance Spot discovery adapter now resolves exchange symbols through explicit 
 
 
 A Binance USD-M Futures discovery adapter now resolves base/quote/margin assets through explicit Binance bindings and maps supported perpetual and dated contracts to pre-registered canonical derivative identities. It models base-asset quantities, quote-denominated linear margin/settlement and notional rules, while rejecting unsupported delivery-phase lifecycle semantics. See [ADR-0060](decisions/0060-binance-usdm-canonical-discovery-adapter.md).
+
+
+A Binance COIN-M Futures discovery adapter now preserves contract-count quantity units and the exact quote-denominated contract multiplier, maps inverse settlement to the underlying asset, and keeps the provider's collateral asset distinct. It supports perpetual and quarterly lifecycles with exact delivery instants and emits generic rules only from complete price/standard lot filters. See [ADR-0061](decisions/0061-binance-coinm-canonical-discovery-adapter.md).
