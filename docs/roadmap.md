@@ -90,3 +90,6 @@ A Bybit Options discovery adapter now maps normalized option metadata into canon
 
 
 A Bybit Spot discovery adapter now resolves normalized symbols through explicit exchange-asset bindings and pre-registered canonical Spot pairs. It preserves provider symbols and emits no generic trading-rules snapshot where quantity increments or minimum-amount denomination are not established by the endpoint; see [ADR-0056](decisions/0056-bybit-spot-canonical-discovery-adapter.md).
+
+
+Bybit Linear USD-M discovery now maps perpetual and dated futures through explicit base/quote/settlement asset bindings and registered canonical derivative terms. It models base-coin quantity units and publishes generic rules only from complete price/lot-size filters; provider-only notional and maximum-order limits remain in normalized metadata. See [ADR-0057](decisions/0057-bybit-linear-usdm-canonical-discovery-adapter.md).
