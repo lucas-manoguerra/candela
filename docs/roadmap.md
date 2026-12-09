@@ -36,3 +36,6 @@ Binance USD-M Futures `exchangeInfo` now has an isolated normalizer for contract
 
 [executed on device: kurama (40f2ccbf-5f4a-4647-bab9-132ffd72bab3)]
 Binance COIN-M Futures exchangeInfo now has an isolated normalizer preserving quote-denominated contract multipliers, distinct margin assets, contract-count filters, lifecycle timestamps, and raw provider states; see [ADR-0038](decisions/0038-binance-coinm-futures-metadata-normalization.md). Transport and canonical asset resolution remain separate.
+
+
+OKX Spot public instrument metadata now has an isolated API v5 normalizer. It preserves exact price/base-quantity increments and minimums, keeps base-denominated limit size separate from USDT-denominated market size and USD-denominated amount limits, and retains raw provider state/rule type. API transport, order-level `tgtCcy`, and canonical identity resolution remain separate; see [ADR-0039](decisions/0039-okx-spot-metadata-normalization.md).
