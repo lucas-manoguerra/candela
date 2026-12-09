@@ -1,8 +1,12 @@
 //! Explicit mapping from normalized Bitunix Spot pairs into canonical discovery records.
 
 use candela_domain::{
-    instrument::{Asset, AssetId, ExchangeAssetReference, InstrumentListing, MarketCatalog},
+    instrument::{
+        Asset, AssetId, ExchangeAssetReference, InstrumentListing, ListingStatusSnapshot,
+        MarketCatalog,
+    },
     market::{Exchange, MarketProduct},
+    market_data::MarketTimestamp,
 };
 use thiserror::Error;
 
@@ -37,10 +41,12 @@ pub enum BitunixSpotDiscoveryError {
 /// Bitunix base and quote tickers are opaque exchange references and must be
 /// explicitly bound to canonical assets. The derived BASEQUOTE request symbol is
 /// retained exactly. Precision arrays, decimal-place counts, and minimum-price
-/// metadata are not converted into generic trading rules.
+/// metadata are not converted into generic trading rules. The caller supplies
+/// the observation timestamp for the independent listing-status snapshot.
 pub fn to_discovered_instrument(
     pair: &BitunixSpotPair,
     catalog: &MarketCatalog,
+    observed_at: MarketTimestamp,
 ) -> Result<DiscoveredInstrument, BitunixSpotDiscoveryError> {
     let base_asset = resolve_asset(catalog, pair.base_asset())?;
     let quote_asset = resolve_asset(catalog, pair.quote_asset())?;
@@ -69,12 +75,12 @@ pub fn to_discovered_instrument(
         vec![base_asset, quote_asset]
     };
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        None,
-    ))
+    let listing_status = ListingStatusSnapshot::new(listing.clone(), observed_at, pair.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, None)
+            .with_listing_status(listing_status),
+    )
 }
 
 fn resolve_asset(

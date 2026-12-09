@@ -5,10 +5,10 @@ use std::str::FromStr;
 use candela_domain::{
     instrument::{
         Asset, AssetId, CanonicalContractSize, CanonicalDerivativeTerms, ExchangeAssetReference,
-        InstrumentListing, MarketCatalog,
+        InstrumentListing, ListingStatusSnapshot, MarketCatalog,
     },
     market::{ContractKind, DerivativeMarket, Exchange, MarginModel, MarketProduct},
-    market_data::{Volume, VolumeError},
+    market_data::{MarketTimestamp, Volume, VolumeError},
 };
 use thiserror::Error;
 
@@ -64,9 +64,11 @@ pub enum BitunixFuturesDiscoveryError {
 /// provider's minimum and maximum order volumes are denominated in base currency.
 /// Precision fields are decimal-place counts, not increments, so no generic
 /// trading-rules snapshot is created. A scheduled delist time is not an expiry.
+/// The caller supplies the observation timestamp for the independent status snapshot.
 pub fn to_discovered_instrument(
     pair: &BitunixFuturesPair,
     catalog: &MarketCatalog,
+    observed_at: MarketTimestamp,
 ) -> Result<DiscoveredInstrument, BitunixFuturesDiscoveryError> {
     let symbol = pair.symbol().as_str().to_owned();
     if symbol != format!("{}{}", pair.base_asset(), pair.quote_asset()) {
@@ -121,12 +123,12 @@ pub fn to_discovered_instrument(
         vec![base_asset, quote_asset]
     };
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        None,
-    ))
+    let listing_status = ListingStatusSnapshot::new(listing.clone(), observed_at, pair.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, None)
+            .with_listing_status(listing_status),
+    )
 }
 
 fn resolve_asset(

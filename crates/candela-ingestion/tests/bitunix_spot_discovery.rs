@@ -4,6 +4,7 @@ use candela_domain::{
         MarketCatalog,
     },
     market::{AssetCode, Exchange, MarketProduct},
+    market_data::MarketTimestamp,
 };
 use candela_ingestion::{
     MarketDiscoveryBatch,
@@ -61,6 +62,10 @@ fn catalog(register_spot: bool, bind_quote: bool) -> MarketCatalog {
     catalog
 }
 
+fn observed_at() -> MarketTimestamp {
+    "2026-12-09T19:00:00Z".parse().unwrap()
+}
+
 fn first_pair(json: &str) -> candela_ingestion::providers::bitunix::spot::BitunixSpotPair {
     BitunixSpotPairs::parse(json).unwrap().pairs()[0].clone()
 }
@@ -69,7 +74,7 @@ fn first_pair(json: &str) -> candela_ingestion::providers::bitunix::spot::Bituni
 fn maps_bitunix_spot_pair_to_existing_canonical_pair_without_fabricating_rules() {
     let pair = first_pair(PAIRS);
     let mut catalog = catalog(true, true);
-    let discovered = to_discovered_instrument(&pair, &catalog).unwrap();
+    let discovered = to_discovered_instrument(&pair, &catalog, observed_at()).unwrap();
     let outcome = MarketDiscoveryBatch::new(vec![discovered])
         .apply(&mut catalog)
         .unwrap();
@@ -79,6 +84,7 @@ fn maps_bitunix_spot_pair_to_existing_canonical_pair_without_fabricating_rules()
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 0);
+    assert_eq!(outcome.listing_status_registered, 1);
 
     let id = InstrumentId::new("instrument:btc-usdt-spot").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
@@ -86,6 +92,12 @@ fn maps_bitunix_spot_pair_to_existing_canonical_pair_without_fabricating_rules()
     assert_eq!(listing.symbol().as_str(), "BTCUSDT");
     assert_eq!(listing.product(), &MarketProduct::Spot);
     assert!(catalog.current_trading_rules(listing).is_none());
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(
+        status.status(),
+        candela_domain::instrument::TradingStatus::Trading
+    );
+    assert_eq!(status.observed_at(), observed_at());
     assert_eq!(pair.id(), Some("1"));
 }
 
@@ -93,12 +105,12 @@ fn maps_bitunix_spot_pair_to_existing_canonical_pair_without_fabricating_rules()
 fn requires_explicit_asset_bindings_and_registered_canonical_spot_pair() {
     let pair = first_pair(PAIRS);
     assert!(matches!(
-        to_discovered_instrument(&pair, &catalog(true, false)),
+        to_discovered_instrument(&pair, &catalog(true, false), observed_at()),
         Err(BitunixSpotDiscoveryError::UnboundAsset(reference))
             if reference.as_str() == "USDT"
     ));
     assert!(matches!(
-        to_discovered_instrument(&pair, &catalog(false, true)),
+        to_discovered_instrument(&pair, &catalog(false, true), observed_at()),
         Err(BitunixSpotDiscoveryError::CanonicalSpotNotRegistered { .. })
     ));
 }
@@ -118,11 +130,35 @@ fn preserves_unknown_open_state_and_precision_metadata_without_generic_rules() {
     assert_eq!(pair.precisions(), &["0.01".to_owned(), "0.001".to_owned()]);
 
     let mut catalog = catalog(true, true);
-    let discovered = to_discovered_instrument(&pair, &catalog).unwrap();
+    let discovered = to_discovered_instrument(&pair, &catalog, observed_at()).unwrap();
     MarketDiscoveryBatch::new(vec![discovered])
         .apply(&mut catalog)
         .unwrap();
     let id = InstrumentId::new("instrument:btc-usdt-spot").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
+    assert!(catalog.current_trading_rules(listing).is_none());
+    assert_eq!(
+        catalog.current_listing_status(listing).unwrap().status(),
+        candela_domain::instrument::TradingStatus::Unknown
+    );
+}
+
+#[test]
+fn publishes_suspended_spot_status_without_generic_trading_rules() {
+    let suspended = PAIRS.replace("\"isOpen\": \"1\"", "\"isOpen\": 0");
+    let pair = first_pair(&suspended);
+    let mut catalog = catalog(true, true);
+    let discovered = to_discovered_instrument(&pair, &catalog, observed_at()).unwrap();
+    let outcome = MarketDiscoveryBatch::new(vec![discovered])
+        .apply(&mut catalog)
+        .unwrap();
+
+    assert_eq!(outcome.listing_status_registered, 1);
+    let id = InstrumentId::new("instrument:btc-usdt-spot").unwrap();
+    let listing = catalog.listings_for(&id).next().unwrap();
+    assert_eq!(
+        catalog.current_listing_status(listing).unwrap().status(),
+        candela_domain::instrument::TradingStatus::Suspended
+    );
     assert!(catalog.current_trading_rules(listing).is_none());
 }
