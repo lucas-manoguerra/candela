@@ -79,3 +79,7 @@ pub use providers::bingx::usdm_discovery::{
 pub use providers::lbank::spot_discovery::{
     LbankSpotDiscoveryError, to_discovered_instrument as lbank_spot_to_discovered_instrument,
 };
+
+pub use providers::bitunix::spot_discovery::{
+    BitunixSpotDiscoveryError, to_discovered_instrument as bitunix_spot_to_discovered_instrument,
+};

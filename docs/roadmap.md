@@ -120,3 +120,6 @@ A BingX USD-M perpetual discovery adapter now resolves the exact BASE-QUOTE symb
 
 
 An LBank V3 Spot discovery adapter now resolves exact base/quote asset references into registered canonical Spot pairs. It preserves the documented base-quantity increment and provider limits, but emits no generic rules because pricePrecision is not a documented tick and minOrderAmount has no declared denomination. See [ADR-0066](decisions/0066-lbank-v3-spot-canonical-discovery-adapter.md).
+
+
+A Bitunix Spot discovery adapter now resolves opaque base/quote provider tickers through explicit Bitunix asset bindings and retains the documented BASEQUOTE listing symbol. It deliberately emits no generic rules because the available precision fields and minimum-price semantics are insufficient to derive exact ticks and steps. See [ADR-0067](decisions/0067-bitunix-spot-canonical-discovery-adapter.md).
