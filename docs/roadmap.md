@@ -114,3 +114,6 @@ An OKX SWAP/FUTURES discovery adapter now maps linear and inverse contracts thro
 
 
 A BingX Spot discovery adapter now resolves opaque provider ticker segments (including non-canonical forms) only through explicit exchange asset bindings. It maps base-quantity increments and quote-denominated minimum notional while retaining side-specific permissions and maximum order constraints in provider metadata. See [ADR-0064](decisions/0064-bingx-spot-canonical-discovery-adapter.md).
+
+
+A BingX USD-M perpetual discovery adapter now resolves the exact BASE-QUOTE symbol and explicit base/settlement asset metadata through exchange bindings. It models linear base-asset quantity semantics but deliberately emits no generic rules snapshot: precision fields are not tick/step increments, and provider size/minimums remain in normalized metadata. See [ADR-0065](decisions/0065-bingx-usdm-canonical-discovery-adapter.md).
