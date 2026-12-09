@@ -44,7 +44,7 @@ pub enum CanonicalContractSizeError {
     NonPositive,
 }
 
-/// Economic terms that distinguish one canonical derivative contract from another.
+/// Economic terms that distinguish one canonical derivative contract, including options, from another.
 ///
 /// Asset references use stable `AssetId` values rather than exchange tickers. The
 /// contract size describes the exact amount and denomination represented by one
@@ -76,12 +76,12 @@ impl CanonicalDerivativeTerms {
         }
     }
 
-    /// Returns the contract lifecycle, including an exact expiry for dated futures.
+    /// Returns the contract lifecycle, including exact expiry and option-specific terms.
     pub const fn contract_kind(&self) -> &ContractKind {
         &self.contract_kind
     }
 
-    /// Returns the linear or inverse margin/payoff model.
+    /// Returns the quote-denominated or underlying-denominated payoff model.
     pub const fn margin_model(&self) -> MarginModel {
         self.margin_model
     }
