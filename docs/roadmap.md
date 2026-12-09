@@ -129,3 +129,6 @@ A Bitunix Futures discovery adapter now maps documented USDT-margined perpetuals
 
 
 An LBank V3 Linear discovery adapter now maps the perpetual product into canonical linear derivatives using explicit base/quote bindings, base-asset quantity semantics, and quote settlement. It retains exact quantity increments but emits no generic rules because no price tick is documented and minOrderAmount has no declared denomination. See [ADR-0069](decisions/0069-lbank-v3-linear-canonical-discovery-adapter.md).
+
+
+A BingX Coin-M discovery adapter now maps inverse perpetuals using explicit BingX asset bindings and a caller-supplied, verified per-symbol USD face value. This is required because the public contracts endpoint omits contract face value and BingX documents different values across symbols; the adapter rejects a value that does not match a registered canonical identity and emits no fabricated trading rules. See [ADR-0070](decisions/0070-bingx-coinm-canonical-discovery-adapter.md).

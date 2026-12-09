@@ -92,3 +92,7 @@ pub use providers::bitunix::futures_discovery::{
 pub use providers::lbank::linear_discovery::{
     LbankLinearDiscoveryError, to_discovered_instrument as lbank_linear_to_discovered_instrument,
 };
+
+pub use providers::bingx::coinm_discovery::{
+    BingxCoinmDiscoveryError, to_discovered_instrument as bingx_coinm_to_discovered_instrument,
+};
