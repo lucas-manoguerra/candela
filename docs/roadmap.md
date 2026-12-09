@@ -87,3 +87,6 @@ Canonical derivative identity now supports options as a first-class contract kin
 
 
 A Bybit Options discovery adapter now maps normalized option metadata into canonical discovery records. It requires explicit exchange-asset bindings and a pre-registered complete canonical option identity, never creates IDs or falls back to ticker matching, and projects only the shared price/quantity/status rules into the generic catalog. Discovery batches remain atomic; provider-specific constraints stay in the normalized provider model. See [ADR-0055](decisions/0055-bybit-options-canonical-discovery-adapter.md).
+
+
+A Bybit Spot discovery adapter now resolves normalized symbols through explicit exchange-asset bindings and pre-registered canonical Spot pairs. It preserves provider symbols and emits no generic trading-rules snapshot where quantity increments or minimum-amount denomination are not established by the endpoint; see [ADR-0056](decisions/0056-bybit-spot-canonical-discovery-adapter.md).

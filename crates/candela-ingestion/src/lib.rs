@@ -34,3 +34,7 @@ pub use providers::okx::derivatives::{
     OkxDerivativeInstrument, OkxDerivativeInstruments, OkxDerivativeParseError, OkxDerivativeType,
 };
 pub use providers::okx::spot::{OkxSpotInstrument, OkxSpotInstruments, OkxSpotParseError};
+
+pub use providers::bybit::spot_discovery::{
+    BybitSpotDiscoveryError, to_discovered_instrument as bybit_spot_to_discovered_instrument,
+};
