@@ -2,4 +2,5 @@
 
 pub mod binance;
 pub mod bingx;
+pub mod lbank;
 pub mod okx;

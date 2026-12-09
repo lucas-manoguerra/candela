@@ -51,3 +51,6 @@ BingX USDⓢ-M perpetual contract metadata now has separate normalizers for cont
 
 
 BingX Coin-M (CSwap) perpetual contract metadata now has an isolated normalizer. It preserves USD-denominated minimum contract/trade values, contract-count minimum quantity, price precision without inventing a tick increment, base-asset settlement semantics, raw status, and listing time. The public contract endpoint does not expose a contract multiplier or explicit margin metadata, so canonical derivative identity remains incomplete; see [ADR-0043](decisions/0043-bingx-coinm-contract-metadata-normalization.md).
+
+
+LBank API V3 Spot instrument metadata now has an isolated normalizer. It preserves provider symbols and asset tickers, exact order quantity bounds, the documented decimal quantity increment, raw price precision without assuming a tick size, denomination-unspecified order amount bounds, fees, price ratios, and lifecycle state. The parser does not generate the required nanosecond request timestamp or perform transport; see [ADR-0044](decisions/0044-lbank-v3-spot-metadata-normalization.md).
