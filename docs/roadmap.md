@@ -78,3 +78,6 @@ Bybit V5 Linear contract metadata now has a separate single-page normalizer. It 
 
 
 Bybit V5 Inverse contract metadata now has a dedicated single-page normalizer. It distinguishes inverse perpetuals from expiry futures, preserves pagination and settlement metadata, and models inverse order quantity as USD-denominated contracts (1 contract = 1 USD) rather than base-asset volume. Category-independent contract filters, JSON helpers, pre-listing metadata and parse errors are shared with the Linear normalizer to prevent validation drift. See [ADR-0052](decisions/0052-bybit-v5-inverse-metadata-normalization.md).
+
+
+Bybit V5 Options metadata now has a dedicated single-page normalizer. It preserves cursor pagination, Call/Put classification, explicit expiry and settlement metadata, and exact price/quantity constraints. Strike is parsed only from recognized symbol formats and remains absent for unknown formats; order quantity is explicitly denominated in the underlying base asset. It reuses the common Bybit contract filters and parsing primitives without conflating Options with Linear or Inverse lifecycle models. See [ADR-0053](decisions/0053-bybit-v5-options-metadata-normalization.md).

@@ -68,7 +68,7 @@ impl BybitContractPriceFilter {
     }
 }
 
-/// Bybit Inverse native-quantity constraints.
+/// Bybit derivative native-quantity constraints.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BybitContractLotSizeFilter {
     /// Minimum native order quantity.
@@ -103,7 +103,7 @@ impl BybitContractLotSizeFilter {
     }
 }
 
-/// Bybit Inverse price-limit ratios.
+/// Bybit derivative price-limit ratios.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BybitContractRiskParameters {
     /// Ratio X, retained as exact provider decimal text.
