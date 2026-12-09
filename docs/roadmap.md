@@ -66,3 +66,6 @@ Bitunix Spot pair metadata now has an isolated normalizer. It retains the provid
 
 
 Bitunix futures trading-pair metadata now has an isolated normalizer. It preserves explicitly base-denominated order volumes, leverage bounds/default, price-protection and funding-rate values, API support separately from market status, and exact UTC launch/delist times. Precision remains decimal-place metadata, and no contract multiplier or margin currency is inferred; see [ADR-0048](decisions/0048-bitunix-futures-market-metadata-normalization.md).
+
+
+Bitunix futures position-tier metadata now has a separate normalizer. It retains symbol-scoped tiers, exact notional bounds without an assumed denomination, leverage ceilings, and maintenance-margin rates; see [ADR-0049](decisions/0049-bitunix-futures-position-tiers.md).
