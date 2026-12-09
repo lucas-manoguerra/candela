@@ -69,3 +69,6 @@ Bitunix futures trading-pair metadata now has an isolated normalizer. It preserv
 
 
 Bitunix futures position-tier metadata now has a separate normalizer. It retains symbol-scoped tiers, exact notional bounds without an assumed denomination, leverage ceilings, and maintenance-margin rates; see [ADR-0049](decisions/0049-bitunix-futures-position-tiers.md).
+
+
+Bybit V5 Spot instrument metadata now has an isolated normalizer. It retains provider symbol IDs, raw margin/trading classifications, XStocks multipliers, exact price increments, order quantity/amount limits, deprecated fields, and price-limit ratios without applying undocumented denomination or conversion assumptions. Spot pagination is not implemented because the endpoint does not support it; transport and canonical identity resolution remain separate. See [ADR-0050](decisions/0050-bybit-v5-spot-metadata-normalization.md).
