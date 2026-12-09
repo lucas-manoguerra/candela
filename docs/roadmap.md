@@ -81,3 +81,6 @@ Bybit V5 Inverse contract metadata now has a dedicated single-page normalizer. I
 
 
 Bybit V5 Options metadata now has a dedicated single-page normalizer. It preserves cursor pagination, Call/Put classification, explicit expiry and settlement metadata, and exact price/quantity constraints. Strike is parsed only from recognized symbol formats and remains absent for unknown formats; order quantity is explicitly denominated in the underlying base asset. It reuses the common Bybit contract filters and parsing primitives without conflating Options with Linear or Inverse lifecycle models. See [ADR-0053](decisions/0053-bybit-v5-options-metadata-normalization.md).
+
+
+Canonical derivative identity now supports options as a first-class contract kind. Option terms include exact expiry, positive strike, Call/Put direction, exercise style and cash/physical settlement style; all participate in the existing canonical derivative identity key. This prevents options from being misrepresented as dated futures and keeps provider symbols out of the domain. See [ADR-0054](decisions/0054-canonical-derivative-option-identity.md).
