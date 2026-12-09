@@ -54,3 +54,6 @@ BingX Coin-M (CSwap) perpetual contract metadata now has an isolated normalizer.
 
 
 LBank API V3 Spot instrument metadata now has an isolated normalizer. It preserves provider symbols and asset tickers, exact order quantity bounds, the documented decimal quantity increment, raw price precision without assuming a tick size, denomination-unspecified order amount bounds, fees, price ratios, and lifecycle state. The parser does not generate the required nanosecond request timestamp or perform transport; see [ADR-0044](decisions/0044-lbank-v3-spot-metadata-normalization.md).
+
+
+LBank API V3 Linear futures instrument metadata now has an isolated normalizer. It preserves provider-native quantity constraints without guessing base-asset versus contract-count units, keeps price precision distinct from a tick increment, leaves minimum order amount denomination unspecified, and retains fee/lifecycle metadata. Risk-tier and margin data from the separate risk-limit endpoint remain a distinct follow-up; see [ADR-0045](decisions/0045-lbank-v3-linear-metadata-normalization.md).
