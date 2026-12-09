@@ -108,3 +108,6 @@ A Binance COIN-M Futures discovery adapter now preserves contract-count quantity
 
 
 An OKX Spot discovery adapter now resolves exact provider instrument IDs through explicit OKX asset bindings and pre-registered canonical Spot pairs. It maps base-asset quantity rules and conservative state while keeping limit/market maximum-size constraints in provider metadata. See [ADR-0062](decisions/0062-okx-spot-canonical-discovery-adapter.md).
+
+
+An OKX SWAP/FUTURES discovery adapter now maps linear and inverse contracts through strict underlying-pair parsing plus explicit asset bindings. It preserves contract-count units, settlement denomination, X-Perp/perpetual and dated expiry semantics, and rejects non-unit ctMult until the canonical identity model can represent that multiplier independently. See [ADR-0063](decisions/0063-okx-derivatives-canonical-discovery-adapter.md).
