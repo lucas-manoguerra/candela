@@ -50,3 +50,7 @@ pub use providers::bybit::inverse_discovery::{
 pub use providers::binance::spot_discovery::{
     BinanceSpotDiscoveryError, to_discovered_instrument as binance_spot_to_discovered_instrument,
 };
+
+pub use providers::binance::um_discovery::{
+    BinanceUmDiscoveryError, to_discovered_instrument as binance_um_to_discovered_instrument,
+};
