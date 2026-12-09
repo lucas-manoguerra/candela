@@ -57,3 +57,6 @@ LBank API V3 Spot instrument metadata now has an isolated normalizer. It preserv
 
 
 LBank API V3 Linear futures instrument metadata now has an isolated normalizer. It preserves provider-native quantity constraints without guessing base-asset versus contract-count units, keeps price precision distinct from a tick increment, leaves minimum order amount denomination unspecified, and retains fee/lifecycle metadata. Risk-tier and margin data from the separate risk-limit endpoint remain a distinct follow-up; see [ADR-0045](decisions/0045-lbank-v3-linear-metadata-normalization.md).
+
+
+LBank API V3 Linear futures risk-limit tiers now have an independent normalizer. It preserves symbol-scoped tier IDs, risk limits, margin ratios, maximum leverage, and maintenance-margin deductions as exact values without inventing a denomination for monetary fields; see [ADR-0046](decisions/0046-lbank-v3-linear-risk-limits.md).
