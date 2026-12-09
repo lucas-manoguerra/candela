@@ -60,3 +60,6 @@ LBank API V3 Linear futures instrument metadata now has an isolated normalizer. 
 
 
 LBank API V3 Linear futures risk-limit tiers now have an independent normalizer. It preserves symbol-scoped tier IDs, risk limits, margin ratios, maximum leverage, and maintenance-margin deductions as exact values without inventing a denomination for monetary fields; see [ADR-0046](decisions/0046-lbank-v3-linear-risk-limits.md).
+
+
+Bitunix Spot pair metadata now has an isolated normalizer. It retains the provider pair ID, derives the documented BASEQUOTE request symbol from base/quote tickers, preserves decimal-place counts and unlabeled precision values without converting them into increments, and retains raw status/display metadata. See [ADR-0047](decisions/0047-bitunix-spot-pair-metadata-normalization.md).
