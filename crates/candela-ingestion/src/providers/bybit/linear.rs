@@ -4,18 +4,24 @@
 
 #[path = "linear_accessors.rs"]
 mod accessors;
-#[path = "linear_filters.rs"]
-mod filters;
-#[path = "linear_parse.rs"]
-mod parse;
-#[path = "linear_prelisting.rs"]
-mod prelisting;
-pub use filters::{
-    BybitLinearLeverageFilter, BybitLinearLotSizeFilter, BybitLinearPriceFilter,
-    BybitLinearRiskParameters,
+
+/// Shared parser error retained under the category-specific public name.
+pub type BybitLinearParseError = super::contract_common::BybitContractParseError;
+/// Category-specific name for the shared Bybit leverage filter.
+pub type BybitLinearLeverageFilter = super::contract_common::BybitContractLeverageFilter;
+/// Category-specific name for the shared Bybit price filter.
+pub type BybitLinearPriceFilter = super::contract_common::BybitContractPriceFilter;
+/// Category-specific name for the shared Bybit lot-size filter.
+pub type BybitLinearLotSizeFilter = super::contract_common::BybitContractLotSizeFilter;
+/// Category-specific name for the shared Bybit risk parameters.
+pub type BybitLinearRiskParameters = super::contract_common::BybitContractRiskParameters;
+use super::contract_common::prelisting::parse_prelisting;
+pub use super::contract_common::{BybitAuctionFeeInfo, BybitPreListingInfo, BybitPreListingPhase};
+use super::contract_common::{invalid, normalize_status, parse};
+use parse::{
+    optional_bool, optional_decimal, optional_object, optional_string, optional_u32, optional_u64,
+    required_string, scalar_text,
 };
-use prelisting::parse_prelisting;
-pub use prelisting::{BybitAuctionFeeInfo, BybitPreListingInfo, BybitPreListingPhase};
 
 use std::collections::BTreeSet;
 
@@ -24,13 +30,7 @@ use candela_domain::{
     market::AssetCode,
     market_data::{MarketTimestamp, Price},
 };
-use parse::{
-    optional_bool, optional_decimal, optional_object, optional_string, optional_u32, optional_u64,
-    required_string, scalar_text,
-};
 use serde_json::Value;
-use thiserror::Error;
-
 /// Parsed Bybit V5 Linear instruments response page.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BybitLinearInstruments {
@@ -149,6 +149,8 @@ pub struct BybitLinearInstrument {
 impl BybitLinearInstrument {
     fn parse(value: &Value) -> Result<Self, BybitLinearParseError> {
         let symbol_raw = required_string(value, "symbol")?;
+        let base_raw = required_string(value, "baseCoin")?;
+        let quote_raw = required_string(value, "quoteCoin")?;
         let provider_contract_type = required_string(value, "contractType")?.to_owned();
         let provider_status = required_string(value, "status")?.to_owned();
         let provider_launch_time = optional_string(value, "launchTime")?;
@@ -186,18 +188,8 @@ impl BybitLinearInstrument {
         Ok(Self {
             symbol_id: optional_u64(value, "symbolId")?,
             symbol: Symbol::new(symbol_raw).map_err(|_| invalid("symbol", symbol_raw))?,
-            base_asset: AssetCode::new(required_string(value, "baseCoin")?).map_err(|_| {
-                invalid(
-                    "baseCoin",
-                    required_string(value, "baseCoin").unwrap_or_default(),
-                )
-            })?,
-            quote_asset: AssetCode::new(required_string(value, "quoteCoin")?).map_err(|_| {
-                invalid(
-                    "quoteCoin",
-                    required_string(value, "quoteCoin").unwrap_or_default(),
-                )
-            })?,
+            base_asset: AssetCode::new(base_raw).map_err(|_| invalid("baseCoin", base_raw))?,
+            quote_asset: AssetCode::new(quote_raw).map_err(|_| invalid("quoteCoin", quote_raw))?,
             settlement_asset: optional_string(value, "settleCoin")?
                 .map(|raw| AssetCode::new(raw.clone()).map_err(|_| invalid("settleCoin", raw)))
                 .transpose()?,
@@ -240,54 +232,5 @@ impl BybitLinearInstrument {
             is_pre_listing,
             pre_listing_info,
         })
-    }
-}
-/// Errors returned while parsing Bybit V5 Linear metadata.
-#[derive(Debug, Error)]
-pub enum BybitLinearParseError {
-    /// The JSON response is malformed.
-    #[error("invalid Bybit Linear JSON: {0}")]
-    Json(#[from] serde_json::Error),
-    /// A required field is missing or has an unsupported JSON type.
-    #[error("missing or invalid Bybit Linear field {0}")]
-    MissingField(&'static str),
-    /// Bybit returned a non-success API response.
-    #[error("Bybit API error {code}: {message}")]
-    ApiError {
-        /// Provider response code.
-        code: String,
-        /// Provider response message.
-        message: String,
-    },
-    /// Two records contain the same symbol.
-    #[error("duplicate Bybit Linear symbol {0}")]
-    DuplicateSymbol(String),
-    /// Two records contain the same provider symbol ID.
-    #[error("duplicate Bybit Linear symbol ID {0}")]
-    DuplicateSymbolId(u64),
-    /// A provider value is invalid.
-    #[error("invalid Bybit Linear field {field} value {value}")]
-    InvalidValue {
-        /// Provider field that failed validation.
-        field: &'static str,
-        /// Original rejected value.
-        value: String,
-    },
-}
-
-fn normalize_status(raw: &str) -> TradingStatus {
-    match raw {
-        "Trading" => TradingStatus::Trading,
-        "PreLaunch" | "PendingOpen" => TradingStatus::PreLaunch,
-        "Settling" | "Delivering" => TradingStatus::Suspended,
-        "Closed" => TradingStatus::Delisted,
-        _ => TradingStatus::Unknown,
-    }
-}
-
-fn invalid(field: &'static str, value: impl ToString) -> BybitLinearParseError {
-    BybitLinearParseError::InvalidValue {
-        field,
-        value: value.to_string(),
     }
 }

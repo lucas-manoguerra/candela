@@ -75,3 +75,6 @@ Bybit V5 Spot instrument metadata now has an isolated normalizer. It retains pro
 
 
 Bybit V5 Linear contract metadata now has a separate single-page normalizer. It preserves cursor pagination, explicit perpetual versus dated-futures lifecycle, exact leverage/price/quantity constraints, settlement ticker, funding and capability metadata, and the nested pre-market auction lifecycle. It does not infer margin denomination or native quantity units, and keeps pre-market phases distinct from contract expiry. See [ADR-0051](decisions/0051-bybit-v5-linear-metadata-normalization.md).
+
+
+Bybit V5 Inverse contract metadata now has a dedicated single-page normalizer. It distinguishes inverse perpetuals from expiry futures, preserves pagination and settlement metadata, and models inverse order quantity as USD-denominated contracts (1 contract = 1 USD) rather than base-asset volume. Category-independent contract filters, JSON helpers, pre-listing metadata and parse errors are shared with the Linear normalizer to prevent validation drift. See [ADR-0052](decisions/0052-bybit-v5-inverse-metadata-normalization.md).

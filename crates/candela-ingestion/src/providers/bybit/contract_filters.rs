@@ -1,4 +1,4 @@
-//! Bybit Linear filter value types and exact constraint validation.
+//! Category-independent Bybit contract filter value types and validation.
 
 use candela_domain::{
     instrument::{MinimumQuantity, PriceIncrement, QuantityIncrement},
@@ -7,13 +7,13 @@ use candela_domain::{
 use serde_json::Value;
 
 use super::{
-    BybitLinearParseError, invalid,
+    BybitContractParseError, invalid,
     parse::{decimal, optional_decimal, optional_decimal_text},
 };
 
 /// Exact leverage constraints from Bybit's leverage filter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BybitLinearLeverageFilter {
+pub struct BybitContractLeverageFilter {
     /// Minimum leverage.
     pub minimum: Price,
     /// Maximum leverage.
@@ -22,8 +22,8 @@ pub struct BybitLinearLeverageFilter {
     pub step: Price,
 }
 
-impl BybitLinearLeverageFilter {
-    pub(super) fn parse(value: &Value) -> Result<Self, BybitLinearParseError> {
+impl BybitContractLeverageFilter {
+    pub(crate) fn parse(value: &Value) -> Result<Self, BybitContractParseError> {
         let minimum = decimal::<Price>(value, "minLeverage")?;
         let maximum = decimal::<Price>(value, "maxLeverage")?;
         let step = decimal::<Price>(value, "leverageStep")?;
@@ -43,7 +43,7 @@ impl BybitLinearLeverageFilter {
 
 /// Exact price bounds and increment from Bybit's price filter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BybitLinearPriceFilter {
+pub struct BybitContractPriceFilter {
     /// Minimum price, if supplied.
     pub minimum: Option<Price>,
     /// Maximum price, if supplied.
@@ -52,8 +52,8 @@ pub struct BybitLinearPriceFilter {
     pub tick_size: PriceIncrement,
 }
 
-impl BybitLinearPriceFilter {
-    pub(super) fn parse(value: &Value) -> Result<Self, BybitLinearParseError> {
+impl BybitContractPriceFilter {
+    pub(crate) fn parse(value: &Value) -> Result<Self, BybitContractParseError> {
         let minimum = optional_decimal(value, "minPrice")?;
         let maximum = optional_decimal(value, "maxPrice")?;
         if minimum.zip(maximum).is_some_and(|(min, max)| max < min) {
@@ -68,9 +68,9 @@ impl BybitLinearPriceFilter {
     }
 }
 
-/// Bybit Linear native-quantity constraints.
+/// Bybit Inverse native-quantity constraints.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BybitLinearLotSizeFilter {
+pub struct BybitContractLotSizeFilter {
     /// Minimum native order quantity.
     pub minimum_quantity: MinimumQuantity,
     /// Maximum limit/post-only quantity.
@@ -85,8 +85,8 @@ pub struct BybitLinearLotSizeFilter {
     pub deprecated_post_only_maximum_order_quantity: Option<Volume>,
 }
 
-impl BybitLinearLotSizeFilter {
-    pub(super) fn parse(value: &Value) -> Result<Self, BybitLinearParseError> {
+impl BybitContractLotSizeFilter {
+    pub(crate) fn parse(value: &Value) -> Result<Self, BybitContractParseError> {
         let minimum = decimal(value, "minOrderQty")?;
         let step = decimal(value, "qtyStep")?;
         Ok(Self {
@@ -103,17 +103,17 @@ impl BybitLinearLotSizeFilter {
     }
 }
 
-/// Bybit Linear price-limit ratios.
+/// Bybit Inverse price-limit ratios.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BybitLinearRiskParameters {
+pub struct BybitContractRiskParameters {
     /// Ratio X, retained as exact provider decimal text.
     pub price_limit_ratio_x: Option<String>,
     /// Ratio Y, retained as exact provider decimal text.
     pub price_limit_ratio_y: Option<String>,
 }
 
-impl BybitLinearRiskParameters {
-    pub(super) fn parse(value: &Value) -> Result<Self, BybitLinearParseError> {
+impl BybitContractRiskParameters {
+    pub(crate) fn parse(value: &Value) -> Result<Self, BybitContractParseError> {
         Ok(Self {
             price_limit_ratio_x: optional_decimal_text::<Price>(value, "priceLimitRatioX")?,
             price_limit_ratio_y: optional_decimal_text::<Price>(value, "priceLimitRatioY")?,
