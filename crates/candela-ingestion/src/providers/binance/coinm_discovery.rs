@@ -3,8 +3,8 @@
 use candela_domain::{
     instrument::{
         Asset, AssetId, CanonicalContractSize, CanonicalDerivativeTerms, ExchangeAssetReference,
-        InstrumentListing, InstrumentTradingRules, MarketCatalog, OrderQuantityUnit, RulesRevision,
-        TradingRulesError,
+        InstrumentListing, InstrumentTradingRules, ListingStatusSnapshot, MarketCatalog,
+        OrderQuantityUnit, RulesRevision, TradingRulesError,
     },
     market::{AssetCode, ContractKind, DerivativeMarket, Exchange, MarginModel, MarketProduct},
     market_data::MarketTimestamp,
@@ -148,12 +148,13 @@ pub fn to_discovered_instrument(
         assets.push(margin_asset);
     }
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        trading_rules,
-    ))
+    let listing_status =
+        ListingStatusSnapshot::new(listing.clone(), observed_at, contract.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, trading_rules)
+            .with_listing_status(listing_status),
+    )
 }
 
 fn resolve_asset(

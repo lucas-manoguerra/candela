@@ -132,6 +132,13 @@ fn incomplete_price_or_standard_lot_filters_allow_listing_without_rules() {
 
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 0);
+    assert_eq!(outcome.listing_status_registered, 1);
+    let id = InstrumentId::new("instrument:btc-usdt-spot").unwrap();
+    let listing = catalog.listings_for(&id).next().unwrap();
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), spot.status());
+    assert_eq!(status.observed_at(), observed_at());
+    assert!(catalog.current_trading_rules(listing).is_none());
 }
 
 #[test]
