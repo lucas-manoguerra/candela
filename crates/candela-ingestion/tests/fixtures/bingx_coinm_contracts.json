@@ -1,0 +1,25 @@
+{
+  "code": 0,
+  "msg": "",
+  "timestamp": 1796823779179,
+  "data": [
+    {
+      "symbol": "BTC-USD",
+      "pricePrecision": 1,
+      "minTickSize": "10",
+      "minTradeValue": "10.00",
+      "minQty": "1.00000000",
+      "status": 1,
+      "timeOnline": 1713175200000
+    },
+    {
+      "symbol": "ETH-USD",
+      "pricePrecision": 2,
+      "minTickSize": "1.5",
+      "minTradeValue": "5",
+      "minQty": "0.1",
+      "status": 7,
+      "timeOnline": 0
+    }
+  ]
+}
