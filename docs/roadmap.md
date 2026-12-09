@@ -63,3 +63,6 @@ LBank API V3 Linear futures risk-limit tiers now have an independent normalizer.
 
 
 Bitunix Spot pair metadata now has an isolated normalizer. It retains the provider pair ID, derives the documented BASEQUOTE request symbol from base/quote tickers, preserves decimal-place counts and unlabeled precision values without converting them into increments, and retains raw status/display metadata. See [ADR-0047](decisions/0047-bitunix-spot-pair-metadata-normalization.md).
+
+
+Bitunix futures trading-pair metadata now has an isolated normalizer. It preserves explicitly base-denominated order volumes, leverage bounds/default, price-protection and funding-rate values, API support separately from market status, and exact UTC launch/delist times. Precision remains decimal-place metadata, and no contract multiplier or margin currency is inferred; see [ADR-0048](decisions/0048-bitunix-futures-market-metadata-normalization.md).
