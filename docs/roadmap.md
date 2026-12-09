@@ -45,3 +45,6 @@ OKX SWAP and FUTURES public instrument metadata now have a dedicated derivatives
 
 
 BingX Spot public symbol metadata now has an isolated normalizer preserving exact numeric trading constraints, quote-denominated notional bounds, raw status, side-specific API permissions, and provider lifecycle timestamps. JSON numeric tokens are parsed with `serde_json` arbitrary precision to avoid binary floating-point rounding; transport and canonical identity resolution remain separate. See [ADR-0041](decisions/0041-bingx-spot-symbol-metadata-normalization.md).
+
+
+BingX USDⓢ-M perpetual contract metadata now has separate normalizers for contract specifications and the timestamped trading-rules endpoint. The adapter preserves exact provider decimals, base/settlement assets, leverage ceilings, permissions, status, and order limits without synthesizing tick/step increments from decimal precision. See [ADR-0042](decisions/0042-bingx-usdm-contract-metadata-normalization.md).
