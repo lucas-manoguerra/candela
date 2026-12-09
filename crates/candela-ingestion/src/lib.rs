@@ -71,3 +71,7 @@ pub use providers::okx::derivatives_discovery::{
 pub use providers::bingx::spot_discovery::{
     BingxSpotDiscoveryError, to_discovered_instrument as bingx_spot_to_discovered_instrument,
 };
+
+pub use providers::bingx::usdm_discovery::{
+    BingxUsdmDiscoveryError, to_discovered_instrument as bingx_usdm_to_discovered_instrument,
+};
