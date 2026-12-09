@@ -62,3 +62,8 @@ pub use providers::binance::coinm_discovery::{
 pub use providers::okx::spot_discovery::{
     OkxSpotDiscoveryError, to_discovered_instrument as okx_spot_to_discovered_instrument,
 };
+
+pub use providers::okx::derivatives_discovery::{
+    OkxDerivativeDiscoveryError,
+    to_discovered_instrument as okx_derivative_to_discovered_instrument,
+};
