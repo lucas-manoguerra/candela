@@ -117,3 +117,6 @@ A BingX Spot discovery adapter now resolves opaque provider ticker segments (inc
 
 
 A BingX USD-M perpetual discovery adapter now resolves the exact BASE-QUOTE symbol and explicit base/settlement asset metadata through exchange bindings. It models linear base-asset quantity semantics but deliberately emits no generic rules snapshot: precision fields are not tick/step increments, and provider size/minimums remain in normalized metadata. See [ADR-0065](decisions/0065-bingx-usdm-canonical-discovery-adapter.md).
+
+
+An LBank V3 Spot discovery adapter now resolves exact base/quote asset references into registered canonical Spot pairs. It preserves the documented base-quantity increment and provider limits, but emits no generic rules because pricePrecision is not a documented tick and minOrderAmount has no declared denomination. See [ADR-0066](decisions/0066-lbank-v3-spot-canonical-discovery-adapter.md).
