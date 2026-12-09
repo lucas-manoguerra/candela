@@ -6,7 +6,7 @@ use candela_domain::{
         MarketCatalog,
     },
     market::{AssetCode, Exchange, MarketProduct},
-    market_data::{Notional, Price},
+    market_data::{MarketTimestamp, Notional, Price},
 };
 use candela_ingestion::{
     MarketDiscoveryBatch,
@@ -17,6 +17,10 @@ use candela_ingestion::{
 };
 
 const SYMBOLS: &str = include_str!("fixtures/lbank_v3_spot_symbols.json");
+
+fn observed_at() -> MarketTimestamp {
+    "2026-12-09T19:00:00Z".parse().unwrap()
+}
 
 fn asset(id: &str, code: &str, name: &str) -> Asset {
     Asset::new(
@@ -72,7 +76,7 @@ fn first_spot(json: &str) -> candela_ingestion::providers::lbank::spot::LbankSpo
 fn maps_lbank_spot_pair_without_inventing_price_or_notional_rules() {
     let spot = first_spot(SYMBOLS);
     let mut catalog = catalog(true, true);
-    let discovered = to_discovered_instrument(&spot, &catalog).unwrap();
+    let discovered = to_discovered_instrument(&spot, &catalog, observed_at()).unwrap();
     let outcome = MarketDiscoveryBatch::new(vec![discovered])
         .apply(&mut catalog)
         .unwrap();
@@ -82,12 +86,16 @@ fn maps_lbank_spot_pair_without_inventing_price_or_notional_rules() {
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 0);
+    assert_eq!(outcome.listing_status_registered, 1);
 
     let id = InstrumentId::new("instrument:btc-usdt-spot").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
     assert_eq!(listing.exchange(), Exchange::Lbank);
     assert_eq!(listing.symbol().as_str(), "btc_usdt");
     assert_eq!(listing.product(), &MarketProduct::Spot);
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), spot.status());
+    assert_eq!(status.observed_at(), observed_at());
     assert!(catalog.current_trading_rules(listing).is_none());
 
     assert_eq!(spot.quantity_increment().value().to_string(), "0.00001");
@@ -103,12 +111,12 @@ fn maps_lbank_spot_pair_without_inventing_price_or_notional_rules() {
 fn requires_explicit_asset_bindings_and_registered_canonical_spot_pair() {
     let spot = first_spot(SYMBOLS);
     assert!(matches!(
-        to_discovered_instrument(&spot, &catalog(true, false)),
+        to_discovered_instrument(&spot, &catalog(true, false), observed_at()),
         Err(LbankSpotDiscoveryError::UnboundAsset(reference))
             if reference.as_str() == "USDT"
     ));
     assert!(matches!(
-        to_discovered_instrument(&spot, &catalog(false, true)),
+        to_discovered_instrument(&spot, &catalog(false, true), observed_at()),
         Err(LbankSpotDiscoveryError::CanonicalSpotNotRegistered { .. })
     ));
 }
@@ -135,13 +143,16 @@ fn preserves_offline_status_and_provider_precision_without_generic_rules() {
             usdt.id().clone(),
         ))
         .unwrap();
-    let discovered = to_discovered_instrument(offline, &catalog).unwrap();
+    let discovered = to_discovered_instrument(offline, &catalog, observed_at()).unwrap();
     MarketDiscoveryBatch::new(vec![discovered])
         .apply(&mut catalog)
         .unwrap();
     let id = InstrumentId::new("instrument:eth-usdt-spot").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
     assert!(catalog.current_trading_rules(listing).is_none());
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), offline.status());
+    assert_eq!(status.observed_at(), observed_at());
     assert_eq!(offline.quantity_increment().value().to_string(), "0.001");
 }
 
@@ -155,7 +166,7 @@ fn does_not_treat_minimum_order_amount_as_quote_denominated_notional() {
     assert_eq!(spot.quote_asset().as_str(), "USDT");
     // The API schema does not state whether minOrderAmount is in base or quote units.
     let mut catalog = catalog(true, true);
-    let discovered = to_discovered_instrument(&spot, &catalog).unwrap();
+    let discovered = to_discovered_instrument(&spot, &catalog, observed_at()).unwrap();
     MarketDiscoveryBatch::new(vec![discovered])
         .apply(&mut catalog)
         .unwrap();

@@ -5,10 +5,10 @@ use std::str::FromStr;
 use candela_domain::{
     instrument::{
         Asset, AssetId, CanonicalContractSize, CanonicalDerivativeTerms, ExchangeAssetReference,
-        InstrumentListing, MarketCatalog,
+        InstrumentListing, ListingStatusSnapshot, MarketCatalog,
     },
     market::{ContractKind, DerivativeMarket, Exchange, MarginModel, MarketProduct},
-    market_data::{Volume, VolumeError},
+    market_data::{MarketTimestamp, Volume, VolumeError},
 };
 use thiserror::Error;
 
@@ -49,9 +49,11 @@ pub enum LbankLinearDiscoveryError {
 /// position quantities in base-asset units. The linear payoff and settlement use
 /// the quote asset. PricePrecision is not a documented tick and minOrderAmount
 /// has no declared denomination, so no generic trading-rules snapshot is created.
+/// The caller supplies the observation timestamp for the independent status snapshot.
 pub fn to_discovered_instrument(
     linear: &LbankLinearInstrument,
     catalog: &MarketCatalog,
+    observed_at: MarketTimestamp,
 ) -> Result<DiscoveredInstrument, LbankLinearDiscoveryError> {
     let symbol = linear.symbol().as_str().to_owned();
     let base_asset = resolve_asset(catalog, linear.base_asset())?;
@@ -96,12 +98,12 @@ pub fn to_discovered_instrument(
         vec![base_asset, quote_asset]
     };
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        None,
-    ))
+    let listing_status = ListingStatusSnapshot::new(listing.clone(), observed_at, linear.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, None)
+            .with_listing_status(listing_status),
+    )
 }
 
 fn resolve_asset(
