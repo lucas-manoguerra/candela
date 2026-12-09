@@ -1,3 +1,5 @@
+[Reading 33 lines from start (total: 33 lines, 0 remaining)]
+
 # Initial roadmap
 
 This roadmap is directional. Work will be split into small issues and pull requests with explicit acceptance criteria.
@@ -31,3 +33,6 @@ Canonical Spot instrument lookup now uses the ordered pair of stable base/quote 
 Canonical derivative identity now has an explicit provider-independent contract specification: lifecycle/expiry, linear or inverse model, margin and settlement assets, and positive per-contract size are keyed using stable `AssetId` values. `MarketCatalog` resolves only exact registered specifications and rejects duplicate canonical IDs for identical contract economics; incomplete legacy derivative metadata remains unindexed. Listing-specific quantity rules remain separate. See [ADR-0036](decisions/0036-canonical-derivative-instrument-identity.md).
 
 Binance USD-M Futures `exchangeInfo` now has an isolated normalizer for contract lifecycle, expiry/onboarding timestamps, base/quote/margin ticker metadata, provider status, and exact symbol filters. It preserves unknown provider values and keeps canonical identity resolution and transport separate; see [ADR-0037](decisions/0037-binance-usdm-futures-metadata-normalization.md). Binance COIN-M Futures and the remaining exchange adapters remain separate tasks.
+
+[executed on device: kurama (40f2ccbf-5f4a-4647-bab9-132ffd72bab3)]
+Binance COIN-M Futures exchangeInfo now has an isolated normalizer preserving quote-denominated contract multipliers, distinct margin assets, contract-count filters, lifecycle timestamps, and raw provider states; see [ADR-0038](decisions/0038-binance-coinm-futures-metadata-normalization.md). Transport and canonical asset resolution remain separate.
