@@ -9,11 +9,14 @@ pub mod providers;
 pub use market_discovery::{
     DiscoveredInstrument, DiscoveryApplyError, DiscoveryApplyOutcome, MarketDiscoveryBatch,
 };
+pub use providers::binance::coinm_futures::{
+    BinanceCoinmFuturesExchangeInfo, BinanceCoinmFuturesInstrument, BinanceCoinmFuturesParseError,
+    BinanceCoinmLotSizeFilter, BinanceCoinmPriceFilter,
+};
 pub use providers::binance::spot::{
     BinanceLotSizeFilter, BinanceNotionalFilter, BinanceNotionalFilterKind, BinancePriceFilter,
     BinanceSpotExchangeInfo, BinanceSpotInstrument, BinanceSpotParseError,
 };
-
 pub use providers::binance::um_futures::{
     BinanceUmContractKind, BinanceUmFuturesExchangeInfo, BinanceUmFuturesInstrument,
     BinanceUmFuturesParseError, BinanceUmLotSizeFilter, BinanceUmPriceFilter,
