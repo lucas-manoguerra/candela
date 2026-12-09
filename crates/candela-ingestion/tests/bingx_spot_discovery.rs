@@ -86,12 +86,16 @@ fn maps_bingx_spot_to_existing_pair_with_base_quantity_and_quote_notional_rules(
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 1);
+    assert_eq!(outcome.listing_status_registered, 1);
 
     let id = InstrumentId::new("instrument:btc-usdt-spot").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
     assert_eq!(listing.exchange(), Exchange::Bingx);
     assert_eq!(listing.symbol().as_str(), "BTC-USDT");
     assert_eq!(listing.product(), &MarketProduct::Spot);
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), spot.status());
+    assert_eq!(status.observed_at(), observed_at());
 
     let rules = catalog.current_trading_rules(listing).unwrap();
     assert_eq!(rules.price_increment().value().to_string(), "0.01");

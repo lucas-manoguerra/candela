@@ -6,7 +6,7 @@ use candela_domain::{
         ExchangeAssetReference, InstrumentId, MarketCatalog,
     },
     market::{AssetCode, ContractKind, Exchange, MarginModel, MarketProduct},
-    market_data::Volume,
+    market_data::{MarketTimestamp, Volume},
 };
 use candela_ingestion::{
     MarketDiscoveryBatch,
@@ -95,6 +95,10 @@ fn catalog(bind_usd: bool) -> MarketCatalog {
     catalog
 }
 
+fn observed_at() -> MarketTimestamp {
+    "2026-12-09T19:00:00Z".parse().unwrap()
+}
+
 fn contracts() -> BingxCoinmContracts {
     BingxCoinmContracts::parse(CONTRACTS).unwrap()
 }
@@ -106,10 +110,20 @@ fn maps_coinm_contracts_with_explicit_symbol_specific_face_values() {
     let eth = &response.contracts()[1];
     let mut catalog = catalog(true);
 
-    let btc_discovery =
-        to_discovered_instrument(btc, &catalog, Volume::from_str("100").unwrap()).unwrap();
-    let eth_discovery =
-        to_discovered_instrument(eth, &catalog, Volume::from_str("10").unwrap()).unwrap();
+    let btc_discovery = to_discovered_instrument(
+        btc,
+        &catalog,
+        Volume::from_str("100").unwrap(),
+        observed_at(),
+    )
+    .unwrap();
+    let eth_discovery = to_discovered_instrument(
+        eth,
+        &catalog,
+        Volume::from_str("10").unwrap(),
+        observed_at(),
+    )
+    .unwrap();
     let outcome = MarketDiscoveryBatch::new(vec![btc_discovery, eth_discovery])
         .apply(&mut catalog)
         .unwrap();
@@ -118,6 +132,7 @@ fn maps_coinm_contracts_with_explicit_symbol_specific_face_values() {
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 2);
     assert_eq!(outcome.trading_rules_registered, 0);
+    assert_eq!(outcome.listing_status_registered, 2);
 
     let btc_id = InstrumentId::new("instrument:btc-usd-bingx-coinm").unwrap();
     let btc_listing = catalog.listings_for(&btc_id).next().unwrap();
@@ -132,11 +147,17 @@ fn maps_coinm_contracts_with_explicit_symbol_specific_face_values() {
                 && market.contract_kind() == &ContractKind::Perpetual
     ));
     assert!(catalog.current_trading_rules(btc_listing).is_none());
+    let btc_status = catalog.current_listing_status(btc_listing).unwrap();
+    assert_eq!(btc_status.status(), btc.status());
+    assert_eq!(btc_status.observed_at(), observed_at());
 
     let eth_id = InstrumentId::new("instrument:eth-usd-bingx-coinm").unwrap();
     let eth_listing = catalog.listings_for(&eth_id).next().unwrap();
     assert_eq!(eth_listing.symbol().as_str(), "ETH-USD");
     assert!(catalog.current_trading_rules(eth_listing).is_none());
+    let eth_status = catalog.current_listing_status(eth_listing).unwrap();
+    assert_eq!(eth_status.status(), eth.status());
+    assert_eq!(eth_status.observed_at(), observed_at());
 
     assert_eq!(
         btc.minimum_quantity_contracts().value().to_string(),
@@ -152,13 +173,18 @@ fn requires_explicit_asset_bindings_and_registered_exact_contract_value() {
     let response = contracts();
     let btc = &response.contracts()[0];
     assert!(matches!(
-        to_discovered_instrument(btc, &catalog(false), Volume::from_str("100").unwrap()),
+        to_discovered_instrument(btc, &catalog(false), Volume::from_str("100").unwrap(), observed_at()),
         Err(BingxCoinmDiscoveryError::UnboundAsset(reference))
             if reference.as_str() == "USD"
     ));
 
     let wrong_face_value = catalog(true);
-    let error = to_discovered_instrument(btc, &wrong_face_value, Volume::from_str("10").unwrap());
+    let error = to_discovered_instrument(
+        btc,
+        &wrong_face_value,
+        Volume::from_str("10").unwrap(),
+        observed_at(),
+    );
     assert!(matches!(
         error,
         Err(BingxCoinmDiscoveryError::CanonicalDerivativeNotRegistered { .. })
@@ -170,7 +196,12 @@ fn rejects_non_positive_face_value() {
     let response = contracts();
     let btc = &response.contracts()[0];
     assert!(matches!(
-        to_discovered_instrument(btc, &catalog(true), Volume::from_str("0").unwrap()),
+        to_discovered_instrument(
+            btc,
+            &catalog(true),
+            Volume::from_str("0").unwrap(),
+            observed_at()
+        ),
         Err(BingxCoinmDiscoveryError::InvalidContractSize(_))
     ));
 }

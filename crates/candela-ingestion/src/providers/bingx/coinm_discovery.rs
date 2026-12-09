@@ -3,10 +3,10 @@
 use candela_domain::{
     instrument::{
         Asset, AssetId, CanonicalContractSize, CanonicalDerivativeTerms, ExchangeAssetReference,
-        InstrumentListing, MarketCatalog,
+        InstrumentListing, ListingStatusSnapshot, MarketCatalog,
     },
     market::{ContractKind, DerivativeMarket, Exchange, MarginModel, MarketProduct},
-    market_data::Volume,
+    market_data::{MarketTimestamp, Volume},
 };
 use thiserror::Error;
 
@@ -55,11 +55,13 @@ pub enum BingxCoinmDiscoveryError {
 /// Coin-M uses the base asset for margin and settlement, while order quantities
 /// count contracts. No generic trading-rules snapshot is emitted because
 /// pricePrecision is a decimal-place count, not an exact price tick; minQty and
-/// minimum USD values remain available in the normalized provider model.
+/// minimum USD values remain available in the normalized provider model. The caller
+/// supplies the observation timestamp used for the independent listing-status snapshot.
 pub fn to_discovered_instrument(
     contract: &BingxCoinmContract,
     catalog: &MarketCatalog,
     contract_value_usd: Volume,
+    observed_at: MarketTimestamp,
 ) -> Result<DiscoveredInstrument, BingxCoinmDiscoveryError> {
     let symbol = contract.symbol().as_str().to_owned();
     let base_asset = resolve_asset(catalog, contract.base_asset().as_str())?;
@@ -108,12 +110,13 @@ pub fn to_discovered_instrument(
         assets.push(quote_asset);
     }
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        None,
-    ))
+    let listing_status =
+        ListingStatusSnapshot::new(listing.clone(), observed_at, contract.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, None)
+            .with_listing_status(listing_status),
+    )
 }
 
 fn resolve_asset(
