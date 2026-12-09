@@ -123,3 +123,6 @@ An LBank V3 Spot discovery adapter now resolves exact base/quote asset reference
 
 
 A Bitunix Spot discovery adapter now resolves opaque base/quote provider tickers through explicit Bitunix asset bindings and retains the documented BASEQUOTE listing symbol. It deliberately emits no generic rules because the available precision fields and minimum-price semantics are insufficient to derive exact ticks and steps. See [ADR-0067](decisions/0067-bitunix-spot-canonical-discovery-adapter.md).
+
+
+A Bitunix Futures discovery adapter now maps documented USDT-margined perpetuals using explicit base/quote bindings, base-asset quantity semantics, and USDT linear settlement. It deliberately emits no generic rules because precision values are decimal-place counts rather than ticks or steps, and preserves scheduled delisting separately from expiry. See [ADR-0068](decisions/0068-bitunix-futures-canonical-discovery-adapter.md).
