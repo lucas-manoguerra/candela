@@ -2,5 +2,6 @@
 
 pub mod binance;
 pub mod bingx;
+pub mod bitunix;
 pub mod lbank;
 pub mod okx;
