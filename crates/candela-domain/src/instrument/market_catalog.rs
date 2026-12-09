@@ -1,17 +1,21 @@
 //! In-memory, consistency-checked registry for assets, instruments, listings, and rules.
 
+mod rules;
+mod status;
+
 use std::collections::BTreeMap;
 
 use thiserror::Error;
 
 use crate::market::MarketProduct;
 
+use super::listing_status_catalog::ListingStatusCatalog;
 use super::trading_rules_catalog::TradingRulesCatalog;
 
 use super::{
     Asset, AssetId, CanonicalDerivativeTerms, CanonicalInstrument, ExchangeAssetReference,
-    InstrumentId, InstrumentKind, InstrumentListing, InstrumentTradingRules, ListingCatalog,
-    ListingCatalogError, TradingRulesCatalogError,
+    InstrumentId, InstrumentKind, InstrumentListing, ListingCatalog, ListingCatalogError,
+    TradingRulesCatalogError,
 };
 
 /// Errors returned when canonical market metadata is registered.
@@ -74,6 +78,9 @@ pub enum MarketCatalogError {
     /// The trading-rules history rejected a snapshot.
     #[error(transparent)]
     TradingRules(#[from] TradingRulesCatalogError),
+    /// The listing-status history rejected an observation.
+    #[error(transparent)]
+    ListingStatus(#[from] super::ListingStatusCatalogError),
 }
 
 /// In-memory canonical market catalog with referential and product-kind integrity.
@@ -81,7 +88,7 @@ pub enum MarketCatalogError {
 /// Asset codes are deliberately not unique: stable IDs, not tickers, identify
 /// assets. Instrument registration requires both referenced assets to exist.
 /// Listings must agree with the canonical instrument's Spot/Derivative kind.
-/// Trading rules are immutable, listing-scoped snapshots retained by revision.
+/// Trading rules and listing-status observations are immutable, listing-scoped histories.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MarketCatalog {
     assets: BTreeMap<AssetId, Asset>,
@@ -91,6 +98,7 @@ pub struct MarketCatalog {
     asset_references: BTreeMap<ExchangeAssetReference, AssetId>,
     listings: ListingCatalog,
     trading_rules: TradingRulesCatalog,
+    listing_status: ListingStatusCatalog,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -336,39 +344,6 @@ impl MarketCatalog {
     /// Iterates over listings associated with a canonical instrument.
     pub fn listings_for(&self, id: &InstrumentId) -> impl Iterator<Item = &InstrumentListing> {
         self.listings.listings_for(id)
-    }
-
-    /// Appends an immutable rules snapshot for an already registered listing.
-    /// Exact replay is idempotent; revisions and observation times must advance.
-    pub fn append_trading_rules(
-        &mut self,
-        snapshot: InstrumentTradingRules,
-    ) -> Result<bool, MarketCatalogError> {
-        let listing = snapshot.listing();
-        let registered = self
-            .listings
-            .find_listing(listing.exchange(), listing.symbol(), listing.product())
-            .is_some_and(|existing| existing == listing);
-        if !registered {
-            return Err(TradingRulesCatalogError::UnknownListing.into());
-        }
-        self.trading_rules.append(snapshot).map_err(Into::into)
-    }
-
-    /// Returns the latest rules snapshot for an exact registered listing.
-    pub fn current_trading_rules(
-        &self,
-        listing: &InstrumentListing,
-    ) -> Option<&InstrumentTradingRules> {
-        self.trading_rules.current(listing)
-    }
-
-    /// Iterates over the immutable rules history for an exact listing, oldest first.
-    pub fn trading_rules_history(
-        &self,
-        listing: &InstrumentListing,
-    ) -> impl Iterator<Item = &InstrumentTradingRules> {
-        self.trading_rules.history(listing)
     }
 
     /// Returns the number of registered assets.

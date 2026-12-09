@@ -1,8 +1,8 @@
 //! Atomic application of normalized exchange instrument discovery snapshots.
 
 use candela_domain::instrument::{
-    Asset, CanonicalInstrument, InstrumentListing, InstrumentTradingRules, MarketCatalog,
-    MarketCatalogError,
+    Asset, CanonicalInstrument, InstrumentListing, InstrumentTradingRules, ListingStatusSnapshot,
+    MarketCatalog, MarketCatalogError,
 };
 use thiserror::Error;
 
@@ -16,6 +16,7 @@ pub struct DiscoveredInstrument {
     instrument: CanonicalInstrument,
     listing: InstrumentListing,
     trading_rules: Option<InstrumentTradingRules>,
+    listing_status: Option<ListingStatusSnapshot>,
 }
 
 impl DiscoveredInstrument {
@@ -31,7 +32,14 @@ impl DiscoveredInstrument {
             instrument,
             listing,
             trading_rules,
+            listing_status: None,
         }
+    }
+
+    /// Attaches an independent status observation for this exact listing.
+    pub fn with_listing_status(mut self, snapshot: ListingStatusSnapshot) -> Self {
+        self.listing_status = Some(snapshot);
+        self
     }
 }
 
@@ -69,14 +77,27 @@ impl MarketDiscoveryBatch {
         let mut outcome = DiscoveryApplyOutcome::default();
 
         for (record_index, discovered) in self.instruments.into_iter().enumerate() {
+            if discovered
+                .listing_status
+                .as_ref()
+                .is_some_and(|status| status.listing() != &discovered.listing)
+            {
+                return Err(DiscoveryApplyError::ListingStatusMismatch { record_index });
+            }
+
             let result = (|| {
                 for asset in discovered.assets {
                     outcome.assets_registered += usize::from(staged.register_asset(asset)?);
                 }
                 outcome.instruments_registered +=
                     usize::from(staged.register_instrument(discovered.instrument)?);
-                staged.add_listing(discovered.listing)?;
+                let listing = discovered.listing;
+                staged.add_listing(listing.clone())?;
                 outcome.listings_processed += 1;
+                if let Some(status) = discovered.listing_status {
+                    outcome.listing_status_registered +=
+                        usize::from(staged.append_listing_status(status)?);
+                }
                 if let Some(rules) = discovered.trading_rules {
                     outcome.trading_rules_registered +=
                         usize::from(staged.append_trading_rules(rules)?);
@@ -107,6 +128,8 @@ pub struct DiscoveryApplyOutcome {
     pub listings_processed: usize,
     /// Number of new trading-rules snapshots appended.
     pub trading_rules_registered: usize,
+    /// Number of new listing-status observations appended.
+    pub listing_status_registered: usize,
     /// Number of discovery records processed.
     pub records_processed: usize,
 }
@@ -122,5 +145,11 @@ pub enum DiscoveryApplyError {
         /// Underlying domain validation failure.
         #[source]
         source: MarketCatalogError,
+    },
+    /// A status observation targets a different listing than its discovery record.
+    #[error("market discovery record {record_index} has a status snapshot for another listing")]
+    ListingStatusMismatch {
+        /// Zero-based index of the inconsistent discovery record.
+        record_index: usize,
     },
 }

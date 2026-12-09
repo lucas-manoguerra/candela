@@ -1,9 +1,10 @@
 use candela_domain::{
     instrument::{
         Asset, AssetId, CanonicalInstrument, InstrumentId, InstrumentKind, InstrumentListing,
-        MarketCatalog, Symbol,
+        ListingStatusSnapshot, MarketCatalog, Symbol, TradingStatus,
     },
     market::{AssetCode, Exchange, MarketProduct},
+    market_data::MarketTimestamp,
 };
 use candela_ingestion::{DiscoveredInstrument, DiscoveryApplyError, MarketDiscoveryBatch};
 
@@ -64,7 +65,18 @@ fn applies_normalized_discovery_and_exact_replay_idempotently() {
 fn failed_batch_rolls_back_earlier_records_and_reports_failing_index() {
     let mut catalog = MarketCatalog::new();
     let batch = MarketDiscoveryBatch::new(vec![
-        discovery("instrument:btc-usdt-spot", "asset:bitcoin", "BTCUSDT"),
+        discovery("instrument:btc-usdt-spot", "asset:bitcoin", "BTCUSDT").with_listing_status(
+            ListingStatusSnapshot::new(
+                InstrumentListing::new(
+                    InstrumentId::new("instrument:btc-usdt-spot").unwrap(),
+                    Exchange::Binance,
+                    Symbol::new("BTCUSDT").unwrap(),
+                    MarketProduct::Spot,
+                ),
+                MarketTimestamp::from_unix_nanoseconds(100).unwrap(),
+                TradingStatus::Trading,
+            ),
+        ),
         discovery(
             "instrument:conflicting-identity",
             "asset:bitcoin",
@@ -83,6 +95,63 @@ fn failed_batch_rolls_back_earlier_records_and_reports_failing_index() {
     assert_eq!(catalog.asset_count(), 0);
     assert_eq!(catalog.instrument_count(), 0);
     assert_eq!(catalog.listing_count(), 0);
+    assert_eq!(catalog.listing_status_snapshot_count(), 0);
+}
+
+#[test]
+fn discovery_batch_applies_listing_status_without_generic_trading_rules() {
+    let mut catalog = MarketCatalog::new();
+    let record = discovery("instrument:btc-usdt-spot", "asset:bitcoin", "BTCUSDT")
+        .with_listing_status(ListingStatusSnapshot::new(
+            InstrumentListing::new(
+                InstrumentId::new("instrument:btc-usdt-spot").unwrap(),
+                Exchange::Binance,
+                Symbol::new("BTCUSDT").unwrap(),
+                MarketProduct::Spot,
+            ),
+            MarketTimestamp::from_unix_nanoseconds(1_000).unwrap(),
+            TradingStatus::Suspended,
+        ));
+
+    let outcome = MarketDiscoveryBatch::new(vec![record])
+        .apply(&mut catalog)
+        .unwrap();
+    assert_eq!(outcome.listing_status_registered, 1);
+    assert_eq!(catalog.trading_rules_snapshot_count(), 0);
+    assert_eq!(
+        catalog
+            .current_listing_status(&InstrumentListing::new(
+                InstrumentId::new("instrument:btc-usdt-spot").unwrap(),
+                Exchange::Binance,
+                Symbol::new("BTCUSDT").unwrap(),
+                MarketProduct::Spot,
+            ))
+            .unwrap()
+            .status(),
+        TradingStatus::Suspended,
+    );
+}
+
+#[test]
+fn status_observation_must_match_its_discovery_listing() {
+    let mut catalog = MarketCatalog::new();
+    let record = discovery("instrument:btc-usdt-spot", "asset:bitcoin", "BTCUSDT")
+        .with_listing_status(ListingStatusSnapshot::new(
+            InstrumentListing::new(
+                InstrumentId::new("instrument:btc-usdt-spot").unwrap(),
+                Exchange::Bybit,
+                Symbol::new("BTCUSDT").unwrap(),
+                MarketProduct::Spot,
+            ),
+            MarketTimestamp::from_unix_nanoseconds(1_000).unwrap(),
+            TradingStatus::Trading,
+        ));
+
+    assert_eq!(
+        MarketDiscoveryBatch::new(vec![record]).apply(&mut catalog),
+        Err(DiscoveryApplyError::ListingStatusMismatch { record_index: 0 }),
+    );
+    assert_eq!(catalog, MarketCatalog::new());
 }
 
 #[test]
