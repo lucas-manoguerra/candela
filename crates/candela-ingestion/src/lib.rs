@@ -23,3 +23,7 @@ pub use providers::binance::um_futures::{
 };
 
 pub use providers::okx::spot::{OkxSpotInstrument, OkxSpotInstruments, OkxSpotParseError};
+
+pub use providers::okx::derivatives::{
+    OkxDerivativeInstrument, OkxDerivativeInstruments, OkxDerivativeParseError, OkxDerivativeType,
+};
