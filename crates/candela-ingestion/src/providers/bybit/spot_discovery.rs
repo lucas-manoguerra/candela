@@ -1,8 +1,12 @@
 //! Explicit mapping from normalized Bybit Spot metadata into canonical discovery records.
 
 use candela_domain::{
-    instrument::{Asset, AssetId, ExchangeAssetReference, InstrumentListing, MarketCatalog},
+    instrument::{
+        Asset, AssetId, ExchangeAssetReference, InstrumentListing, ListingStatusSnapshot,
+        MarketCatalog,
+    },
     market::{AssetCode, Exchange, MarketProduct},
+    market_data::MarketTimestamp,
 };
 use thiserror::Error;
 
@@ -38,9 +42,11 @@ pub enum BybitSpotDiscoveryError {
 /// the canonical Spot identity. This function never creates IDs or falls back to
 /// ticker matching. Bybit Spot metadata does not expose a documented generic
 /// quantity increment, so this adapter intentionally emits no generic rules snapshot.
+/// The caller supplies the observation timestamp for the independent listing-status snapshot.
 pub fn to_discovered_instrument(
     spot: &BybitSpotInstrument,
     catalog: &MarketCatalog,
+    observed_at: MarketTimestamp,
 ) -> Result<DiscoveredInstrument, BybitSpotDiscoveryError> {
     let base_asset = resolve_asset(catalog, spot.base_asset())?;
     let quote_asset = resolve_asset(catalog, spot.quote_asset())?;
@@ -70,12 +76,12 @@ pub fn to_discovered_instrument(
         vec![base_asset, quote_asset]
     };
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        None,
-    ))
+    let listing_status = ListingStatusSnapshot::new(listing.clone(), observed_at, spot.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, None)
+            .with_listing_status(listing_status),
+    )
 }
 
 fn resolve_asset(
