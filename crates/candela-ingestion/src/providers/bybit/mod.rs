@@ -6,3 +6,4 @@ pub mod linear;
 pub mod option;
 pub mod option_discovery;
 pub mod spot;
+pub mod spot_discovery;
