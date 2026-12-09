@@ -21,3 +21,5 @@ pub use providers::binance::um_futures::{
     BinanceUmContractKind, BinanceUmFuturesExchangeInfo, BinanceUmFuturesInstrument,
     BinanceUmFuturesParseError, BinanceUmLotSizeFilter, BinanceUmPriceFilter,
 };
+
+pub use providers::okx::spot::{OkxSpotInstrument, OkxSpotInstruments, OkxSpotParseError};
