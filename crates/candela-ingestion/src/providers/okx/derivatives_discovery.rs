@@ -5,8 +5,8 @@ use std::str::FromStr;
 use candela_domain::{
     instrument::{
         Asset, AssetId, CanonicalContractSize, CanonicalDerivativeTerms, ExchangeAssetReference,
-        InstrumentListing, InstrumentTradingRules, MarketCatalog, OrderQuantityUnit, RulesRevision,
-        TradingRulesError,
+        InstrumentListing, InstrumentTradingRules, ListingStatusSnapshot, MarketCatalog,
+        OrderQuantityUnit, RulesRevision, TradingRulesError,
     },
     market::{AssetCode, Exchange, MarginModel},
     market_data::{MarketTimestamp, Volume, VolumeError},
@@ -187,12 +187,13 @@ pub fn to_discovered_instrument(
     push_unique_asset(&mut assets, settlement_asset);
     push_unique_asset(&mut assets, denomination_asset);
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        Some(trading_rules),
-    ))
+    let listing_status =
+        ListingStatusSnapshot::new(listing.clone(), observed_at, contract.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, Some(trading_rules))
+            .with_listing_status(listing_status),
+    )
 }
 
 fn parse_underlying(

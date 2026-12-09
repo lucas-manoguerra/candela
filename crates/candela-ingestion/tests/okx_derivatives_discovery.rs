@@ -126,9 +126,13 @@ fn maps_linear_swap_with_base_denominated_contract_count_rules() {
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 1);
+    assert_eq!(outcome.listing_status_registered, 1);
 
     let id = InstrumentId::new("instrument:btc-usdt-linear-perpetual").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), contract.status());
+    assert_eq!(status.observed_at(), observed_at());
     assert_eq!(listing.exchange(), Exchange::Okx);
     assert_eq!(listing.symbol().as_str(), "BTC-USDT-SWAP");
     assert!(matches!(

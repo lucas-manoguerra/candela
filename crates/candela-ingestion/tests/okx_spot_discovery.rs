@@ -85,9 +85,13 @@ fn maps_okx_spot_to_existing_canonical_pair_and_applies_exact_rules() {
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 1);
+    assert_eq!(outcome.listing_status_registered, 1);
 
     let id = InstrumentId::new("instrument:btc-usdt-spot").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), spot.status());
+    assert_eq!(status.observed_at(), observed_at());
     assert_eq!(listing.exchange(), Exchange::Okx);
     assert_eq!(listing.symbol().as_str(), "BTC-USDT");
     assert_eq!(listing.product(), &MarketProduct::Spot);
@@ -194,4 +198,7 @@ fn unknown_provider_state_is_preserved_and_never_assumed_tradable() {
         catalog.current_trading_rules(listing).unwrap().status(),
         TradingStatus::Unknown
     );
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), TradingStatus::Unknown);
+    assert_eq!(status.observed_at(), observed_at());
 }
