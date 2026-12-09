@@ -6,7 +6,7 @@ use candela_domain::{
         ExchangeAssetReference, InstrumentId, MarketCatalog,
     },
     market::{AssetCode, ContractKind, Exchange, MarginModel, MarketProduct},
-    market_data::Volume,
+    market_data::{MarketTimestamp, Volume},
 };
 use candela_ingestion::{
     MarketDiscoveryBatch,
@@ -72,6 +72,10 @@ fn catalog(register_perpetual: bool, bind_quote: bool) -> MarketCatalog {
     catalog
 }
 
+fn observed_at() -> MarketTimestamp {
+    "2026-12-09T19:00:00Z".parse().unwrap()
+}
+
 fn first_contract(json: &str) -> candela_ingestion::providers::bingx::usdm::BingxUsdmContract {
     BingxUsdmContracts::parse(json).unwrap().contracts()[0].clone()
 }
@@ -80,7 +84,7 @@ fn first_contract(json: &str) -> candela_ingestion::providers::bingx::usdm::Bing
 fn maps_usdm_perpetual_without_inventing_precision_based_trading_rules() {
     let contract = first_contract(CONTRACTS);
     let mut catalog = catalog(true, true);
-    let discovered = to_discovered_instrument(&contract, &catalog).unwrap();
+    let discovered = to_discovered_instrument(&contract, &catalog, observed_at()).unwrap();
     let outcome = MarketDiscoveryBatch::new(vec![discovered])
         .apply(&mut catalog)
         .unwrap();
@@ -89,6 +93,7 @@ fn maps_usdm_perpetual_without_inventing_precision_based_trading_rules() {
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 0);
+    assert_eq!(outcome.listing_status_registered, 1);
 
     let id = InstrumentId::new("instrument:btc-usdt-linear-perpetual").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
@@ -108,18 +113,21 @@ fn maps_usdm_perpetual_without_inventing_precision_based_trading_rules() {
     assert_eq!(contract.price_precision(), 1);
     assert_eq!(contract.minimum_quantity().value().to_string(), "0.0001");
     assert_eq!(contract.minimum_notional().to_string(), "2");
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), contract.status());
+    assert_eq!(status.observed_at(), observed_at());
 }
 
 #[test]
 fn requires_explicit_asset_bindings_and_registered_canonical_identity() {
     let contract = first_contract(CONTRACTS);
     assert!(matches!(
-        to_discovered_instrument(&contract, &catalog(true, false)),
+        to_discovered_instrument(&contract, &catalog(true, false), observed_at()),
         Err(BingxUsdmDiscoveryError::UnboundAsset(reference))
             if reference.as_str() == "USDT"
     ));
     assert!(matches!(
-        to_discovered_instrument(&contract, &catalog(false, true)),
+        to_discovered_instrument(&contract, &catalog(false, true), observed_at()),
         Err(BingxUsdmDiscoveryError::CanonicalDerivativeNotRegistered { .. })
     ));
 }
@@ -130,14 +138,14 @@ fn verifies_symbol_base_and_quote_against_explicit_contract_metadata() {
         CONTRACTS.replacen("\"symbol\": \"BTC-USDT\"", "\"symbol\": \"ETH-USDC\"", 1);
     let contract = first_contract(&base_mismatch);
     assert!(matches!(
-        to_discovered_instrument(&contract, &catalog(true, true)),
+        to_discovered_instrument(&contract, &catalog(true, true), observed_at()),
         Err(BingxUsdmDiscoveryError::BaseAssetMismatch { .. })
     ));
 
     let quote_mismatch = CONTRACTS.replace("\"symbol\": \"BTC-USDT\"", "\"symbol\": \"BTC-USDC\"");
     let contract = first_contract(&quote_mismatch);
     assert!(matches!(
-        to_discovered_instrument(&contract, &catalog(true, true)),
+        to_discovered_instrument(&contract, &catalog(true, true), observed_at()),
         Err(BingxUsdmDiscoveryError::QuoteSettlementMismatch { .. })
     ));
 }
@@ -155,7 +163,7 @@ fn preserves_unknown_status_and_side_permissions_without_assuming_tradability() 
     assert_eq!(contract.api_state_close(), Some(true));
 
     let mut catalog = catalog(true, true);
-    let discovered = to_discovered_instrument(&contract, &catalog).unwrap();
+    let discovered = to_discovered_instrument(&contract, &catalog, observed_at()).unwrap();
     MarketDiscoveryBatch::new(vec![discovered])
         .apply(&mut catalog)
         .unwrap();
@@ -165,6 +173,10 @@ fn preserves_unknown_status_and_side_permissions_without_assuming_tradability() 
         matches!(listing.product(), MarketProduct::Derivative(market) if market.margin_model() == MarginModel::Linear)
     );
     assert!(catalog.current_trading_rules(listing).is_none());
+    assert_eq!(
+        catalog.current_listing_status(listing).unwrap().status(),
+        candela_domain::instrument::TradingStatus::Unknown,
+    );
 }
 
 #[test]
@@ -172,7 +184,7 @@ fn rejects_malformed_provider_symbol_pairs() {
     let malformed = CONTRACTS.replace("\"symbol\": \"BTC-USDT\"", "\"symbol\": \"BTCUSDT\"");
     let contract = first_contract(&malformed);
     assert!(matches!(
-        to_discovered_instrument(&contract, &catalog(true, true)),
+        to_discovered_instrument(&contract, &catalog(true, true), observed_at()),
         Err(BingxUsdmDiscoveryError::InvalidSymbol { .. })
     ));
 }

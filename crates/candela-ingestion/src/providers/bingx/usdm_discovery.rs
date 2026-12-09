@@ -5,10 +5,10 @@ use std::str::FromStr;
 use candela_domain::{
     instrument::{
         Asset, AssetId, CanonicalContractSize, CanonicalDerivativeTerms, ExchangeAssetReference,
-        InstrumentListing, MarketCatalog,
+        InstrumentListing, ListingStatusSnapshot, MarketCatalog,
     },
     market::{ContractKind, DerivativeMarket, Exchange, MarginModel, MarketProduct},
-    market_data::{Volume, VolumeError},
+    market_data::{MarketTimestamp, Volume, VolumeError},
 };
 use thiserror::Error;
 
@@ -65,10 +65,12 @@ pub enum BingxUsdmDiscoveryError {
 /// BingX documents order quantity and minimum quantity in base-asset units. The
 /// provider's size field is retained without assigning it a conversion multiplier.
 /// Precision fields are decimal-place counts, not tick or step increments, so this
-/// adapter intentionally creates no generic trading-rules snapshot.
+/// adapter intentionally creates no generic trading-rules snapshot. The caller
+/// supplies the observation timestamp used for the independent listing-status snapshot.
 pub fn to_discovered_instrument(
     contract: &BingxUsdmContract,
     catalog: &MarketCatalog,
+    observed_at: MarketTimestamp,
 ) -> Result<DiscoveredInstrument, BingxUsdmDiscoveryError> {
     let symbol = contract.symbol().as_str().to_owned();
     let (symbol_base, symbol_quote) = parse_symbol(contract.symbol().as_str())?;
@@ -123,12 +125,13 @@ pub fn to_discovered_instrument(
     push_unique_asset(&mut assets, quote_asset);
     push_unique_asset(&mut assets, settlement_asset);
 
-    Ok(DiscoveredInstrument::new(
-        assets,
-        canonical_instrument,
-        listing,
-        None,
-    ))
+    let listing_status =
+        ListingStatusSnapshot::new(listing.clone(), observed_at, contract.status());
+
+    Ok(
+        DiscoveredInstrument::new(assets, canonical_instrument, listing, None)
+            .with_listing_status(listing_status),
+    )
 }
 
 fn parse_symbol(symbol: &str) -> Result<(&str, &str), BingxUsdmDiscoveryError> {
