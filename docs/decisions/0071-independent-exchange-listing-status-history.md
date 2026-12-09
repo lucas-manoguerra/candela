@@ -23,7 +23,7 @@ The domain currently stores normalized trading status inside `InstrumentTradingR
 - BingX Spot, USD-M, and Coin-M discovery adapters attach their normalized status independently; the derivative adapters require an explicit observation timestamp from the caller.
 - LBank Spot and Linear discovery adapters also publish their normalized status independently, using an explicit caller-supplied observation timestamp.
 - Bitunix Spot and Futures discovery adapters publish their normalized status independently, also using an explicit caller-supplied observation timestamp.
-- Bybit Spot discovery publishes its normalized status independently, with an explicit caller-supplied observation timestamp.
+- Bybit Spot, Linear, Inverse, and Options discovery adapters publish their normalized statuses independently, using the caller-supplied observation timestamp already shared with rules snapshots where available.
 - Existing `DiscoveredInstrument::new` callers remain source-compatible; status is attached with an explicit builder method.
 - Existing rule history and its revision contract remain unchanged.
 - This change does not infer delisting from a missing listing. Snapshot scope, pagination completeness, and safe absence reconciliation remain separate work.
