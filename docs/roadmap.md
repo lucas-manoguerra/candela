@@ -99,3 +99,6 @@ Bybit V5 Inverse discovery now maps inverse perpetuals and dated futures through
 
 
 A Binance Spot discovery adapter now resolves exchange symbols through explicit Binance asset-reference bindings and pre-registered canonical Spot pairs. It publishes standard limit-order rules only when both price and `LOT_SIZE` increments are available, while preserving market-order quantity and notional applicability constraints in provider metadata. See [ADR-0059](decisions/0059-binance-spot-canonical-discovery-adapter.md).
+
+
+A Binance USD-M Futures discovery adapter now resolves base/quote/margin assets through explicit Binance bindings and maps supported perpetual and dated contracts to pre-registered canonical derivative identities. It models base-asset quantities, quote-denominated linear margin/settlement and notional rules, while rejecting unsupported delivery-phase lifecycle semantics. See [ADR-0060](decisions/0060-binance-usdm-canonical-discovery-adapter.md).
