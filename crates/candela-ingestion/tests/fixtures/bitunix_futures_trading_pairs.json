@@ -1,0 +1,48 @@
+{
+  "code": 0,
+  "msg": "Success",
+  "data": [
+    {
+      "symbol": "BTCUSDT",
+      "base": "BTC",
+      "quote": "USDT",
+      "minTradeVolume": "0.0001",
+      "minBuyPriceOffset": "-0.95",
+      "maxSellPriceOffset": "100",
+      "maxLimitOrderVolume": "100000",
+      "maxMarketOrderVolume": "50000",
+      "basePrecision": 4,
+      "quotePrecision": 1,
+      "minLeverage": 1,
+      "maxLeverage": 125,
+      "defaultLeverage": 20,
+      "defaultMarginMode": 1,
+      "priceProtectScope": "0.02",
+      "symbolStatus": "OPEN",
+      "isApiSupported": true,
+      "maxFundingRate": "0.3",
+      "minFundingRate": "-0.3",
+      "launchTime": 1720000000000,
+      "delistTime": null
+    },
+    {
+      "symbol": "ETHUSDT",
+      "base": "ETH",
+      "quote": "USDT",
+      "minTradeVolume": "0.001",
+      "maxLimitOrderVolume": "10000",
+      "maxMarketOrderVolume": "5000",
+      "basePrecision": 3,
+      "quotePrecision": 2,
+      "minLeverage": 1,
+      "maxLeverage": 100,
+      "defaultLeverage": 10,
+      "defaultMarginMode": "Cross",
+      "priceProtectScope": "0.03",
+      "symbolStatus": "CANCEL_ONLY",
+      "isApiSupported": false,
+      "launchTime": null,
+      "delistTime": 1790000000000
+    }
+  ]
+}
