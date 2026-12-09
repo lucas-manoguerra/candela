@@ -1,4 +1,5 @@
 //! LBank API V3 market metadata normalizers.
 
 pub mod linear;
+pub mod risk_limits;
 pub mod spot;

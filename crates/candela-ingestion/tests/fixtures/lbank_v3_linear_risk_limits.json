@@ -1,0 +1,9 @@
+{
+  "code": 200,
+  "message": "Success",
+  "data": { "list": [
+    {"id":"1","symbol":"BTCUSDT","riskLimitValue":"500000000000000","maintenanceMargin":"0.002","initialMargin":"0.01","maxLeverage":"100","mmDeduction":"0"},
+    {"id":"2","symbol":"BTCUSDT","riskLimitValue":"1000000000000000","maintenanceMargin":"0.005","initialMargin":"0.02","maxLeverage":"50","mmDeduction":"1500"}
+  ]},
+  "extras": null
+}
