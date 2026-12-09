@@ -41,3 +41,6 @@ mod market_catalog_tests;
 
 #[cfg(test)]
 mod canonical_derivative_tests;
+
+#[cfg(test)]
+mod canonical_option_tests;
