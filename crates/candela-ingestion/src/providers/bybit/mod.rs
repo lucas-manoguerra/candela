@@ -2,6 +2,7 @@
 
 mod contract_common;
 pub mod inverse;
+pub mod inverse_discovery;
 pub mod linear;
 pub mod linear_discovery;
 pub mod option;

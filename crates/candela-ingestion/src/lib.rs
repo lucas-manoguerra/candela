@@ -42,3 +42,7 @@ pub use providers::bybit::spot_discovery::{
 pub use providers::bybit::linear_discovery::{
     BybitLinearDiscoveryError, to_discovered_instrument as bybit_linear_to_discovered_instrument,
 };
+
+pub use providers::bybit::inverse_discovery::{
+    BybitInverseDiscoveryError, to_discovered_instrument as bybit_inverse_to_discovered_instrument,
+};
