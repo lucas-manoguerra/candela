@@ -105,3 +105,6 @@ A Binance USD-M Futures discovery adapter now resolves base/quote/margin assets 
 
 
 A Binance COIN-M Futures discovery adapter now preserves contract-count quantity units and the exact quote-denominated contract multiplier, maps inverse settlement to the underlying asset, and keeps the provider's collateral asset distinct. It supports perpetual and quarterly lifecycles with exact delivery instants and emits generic rules only from complete price/standard lot filters. See [ADR-0061](decisions/0061-binance-coinm-canonical-discovery-adapter.md).
+
+
+An OKX Spot discovery adapter now resolves exact provider instrument IDs through explicit OKX asset bindings and pre-registered canonical Spot pairs. It maps base-asset quantity rules and conservative state while keeping limit/market maximum-size constraints in provider metadata. See [ADR-0062](decisions/0062-okx-spot-canonical-discovery-adapter.md).
