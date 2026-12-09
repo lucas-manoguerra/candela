@@ -84,3 +84,6 @@ Bybit V5 Options metadata now has a dedicated single-page normalizer. It preserv
 
 
 Canonical derivative identity now supports options as a first-class contract kind. Option terms include exact expiry, positive strike, Call/Put direction, exercise style and cash/physical settlement style; all participate in the existing canonical derivative identity key. This prevents options from being misrepresented as dated futures and keeps provider symbols out of the domain. See [ADR-0054](decisions/0054-canonical-derivative-option-identity.md).
+
+
+A Bybit Options discovery adapter now maps normalized option metadata into canonical discovery records. It requires explicit exchange-asset bindings and a pre-registered complete canonical option identity, never creates IDs or falls back to ticker matching, and projects only the shared price/quantity/status rules into the generic catalog. Discovery batches remain atomic; provider-specific constraints stay in the normalized provider model. See [ADR-0055](decisions/0055-bybit-options-canonical-discovery-adapter.md).
