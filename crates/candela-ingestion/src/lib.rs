@@ -38,3 +38,7 @@ pub use providers::okx::spot::{OkxSpotInstrument, OkxSpotInstruments, OkxSpotPar
 pub use providers::bybit::spot_discovery::{
     BybitSpotDiscoveryError, to_discovered_instrument as bybit_spot_to_discovered_instrument,
 };
+
+pub use providers::bybit::linear_discovery::{
+    BybitLinearDiscoveryError, to_discovered_instrument as bybit_linear_to_discovered_instrument,
+};
