@@ -114,10 +114,14 @@ fn maps_bybit_option_to_existing_canonical_identity_and_applies_discovery_atomic
     assert_eq!(outcome.instruments_registered, 0);
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 1);
+    assert_eq!(outcome.listing_status_registered, 1);
     assert_eq!(catalog.listing_count(), 1);
 
     let id = InstrumentId::new("instrument:btc-usdt-27mar27-70000-put").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), TradingStatus::Trading);
+    assert_eq!(status.observed_at(), observed_at());
     let MarketProduct::Derivative(derivative) = listing.product() else {
         panic!("expected derivative option listing");
     };
@@ -257,4 +261,11 @@ fn allows_discovery_without_rules_when_provider_filters_are_incomplete() {
         .unwrap();
     assert_eq!(outcome.listings_processed, 1);
     assert_eq!(outcome.trading_rules_registered, 0);
+    assert_eq!(outcome.listing_status_registered, 1);
+    let id = InstrumentId::new("instrument:btc-usdt-27mar27-70000-put").unwrap();
+    let listing = catalog.listings_for(&id).next().unwrap();
+    let status = catalog.current_listing_status(listing).unwrap();
+    assert_eq!(status.status(), TradingStatus::Trading);
+    assert_eq!(status.observed_at(), observed_at());
+    assert!(catalog.current_trading_rules(listing).is_none());
 }
