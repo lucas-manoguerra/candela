@@ -111,3 +111,6 @@ An OKX Spot discovery adapter now resolves exact provider instrument IDs through
 
 
 An OKX SWAP/FUTURES discovery adapter now maps linear and inverse contracts through strict underlying-pair parsing plus explicit asset bindings. It preserves contract-count units, settlement denomination, X-Perp/perpetual and dated expiry semantics, and rejects non-unit ctMult until the canonical identity model can represent that multiplier independently. See [ADR-0063](decisions/0063-okx-derivatives-canonical-discovery-adapter.md).
+
+
+A BingX Spot discovery adapter now resolves opaque provider ticker segments (including non-canonical forms) only through explicit exchange asset bindings. It maps base-quantity increments and quote-denominated minimum notional while retaining side-specific permissions and maximum order constraints in provider metadata. See [ADR-0064](decisions/0064-bingx-spot-canonical-discovery-adapter.md).

@@ -67,3 +67,7 @@ pub use providers::okx::derivatives_discovery::{
     OkxDerivativeDiscoveryError,
     to_discovered_instrument as okx_derivative_to_discovered_instrument,
 };
+
+pub use providers::bingx::spot_discovery::{
+    BingxSpotDiscoveryError, to_discovered_instrument as bingx_spot_to_discovered_instrument,
+};

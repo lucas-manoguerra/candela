@@ -2,4 +2,5 @@
 
 pub mod coinm;
 pub mod spot;
+pub mod spot_discovery;
 pub mod usdm;
