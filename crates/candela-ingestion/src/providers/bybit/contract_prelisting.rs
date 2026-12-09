@@ -1,11 +1,11 @@
-//! Bybit Linear pre-market auction metadata.
+//! Bybit contract pre-market auction metadata shared by Linear and Inverse.
 
 use candela_domain::market_data::{MarketTimestamp, Price};
 use serde_json::Value;
 
-use super::{BybitLinearParseError, parse};
+use super::{BybitContractParseError, parse};
 
-/// Pre-market auction metadata associated with a Linear instrument.
+/// Pre-market auction metadata associated with a derivative instrument.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BybitPreListingInfo {
     /// Current auction phase reported by Bybit.
@@ -44,13 +44,17 @@ pub struct BybitAuctionFeeInfo {
     pub maker_fee_rate: Option<Price>,
 }
 
-pub(super) fn parse_prelisting(
+pub(crate) fn parse_prelisting(
     value: &Value,
-) -> Result<BybitPreListingInfo, BybitLinearParseError> {
+) -> Result<BybitPreListingInfo, BybitContractParseError> {
     let phases = match value.get("phases") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(items)) => items.iter().map(parse_phase).collect::<Result<_, _>>()?,
-        _ => return Err(BybitLinearParseError::MissingField("preListingInfo.phases")),
+        _ => {
+            return Err(BybitContractParseError::MissingField(
+                "preListingInfo.phases",
+            ));
+        }
     };
     let auction_fee_info = parse::optional_object(value, "auctionFeeInfo")?
         .map(parse_fee_info)
@@ -63,7 +67,7 @@ pub(super) fn parse_prelisting(
     })
 }
 
-fn parse_phase(value: &Value) -> Result<BybitPreListingPhase, BybitLinearParseError> {
+fn parse_phase(value: &Value) -> Result<BybitPreListingPhase, BybitContractParseError> {
     let phase = parse::required_string(value, "phase")?.to_owned();
     let start_time_raw = parse::required_string(value, "startTime")?.to_owned();
     let start_time = parse::timestamp_text("preListingInfo.phases.startTime", &start_time_raw)?;
@@ -78,7 +82,7 @@ fn parse_phase(value: &Value) -> Result<BybitPreListingPhase, BybitLinearParseEr
     })
 }
 
-fn parse_fee_info(value: &Value) -> Result<BybitAuctionFeeInfo, BybitLinearParseError> {
+fn parse_fee_info(value: &Value) -> Result<BybitAuctionFeeInfo, BybitContractParseError> {
     Ok(BybitAuctionFeeInfo {
         auction_fee_rate: parse::optional_decimal(value, "auctionFeeRate")?,
         taker_fee_rate: parse::optional_decimal(value, "takerFeeRate")?,
