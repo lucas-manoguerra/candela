@@ -8,6 +8,8 @@ mod entity;
 mod identifier;
 mod listing;
 mod listing_catalog;
+mod listing_status;
+mod listing_status_catalog;
 mod market_catalog;
 mod quantity_unit;
 mod symbol;
@@ -24,6 +26,8 @@ pub use entity::Instrument;
 pub use identifier::{IdentifierError, InstrumentId, VenueId};
 pub use listing::InstrumentListing;
 pub use listing_catalog::{ListingCatalog, ListingCatalogError};
+pub use listing_status::ListingStatusSnapshot;
+pub use listing_status_catalog::ListingStatusCatalogError;
 pub use market_catalog::{MarketCatalog, MarketCatalogError};
 pub use quantity_unit::{ContractSize, ContractSizeError, OrderQuantityUnit};
 pub use symbol::Symbol;
@@ -32,6 +36,9 @@ pub use trading_rules::{
     RulesRevision, TradingRulesError, TradingStatus,
 };
 pub use trading_rules_catalog::TradingRulesCatalogError;
+
+#[cfg(test)]
+mod listing_status_tests;
 
 #[cfg(test)]
 mod trading_rules_tests;
