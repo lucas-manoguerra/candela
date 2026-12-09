@@ -58,3 +58,7 @@ pub use providers::binance::um_discovery::{
 pub use providers::binance::coinm_discovery::{
     BinanceCoinmDiscoveryError, to_discovered_instrument as binance_coinm_to_discovered_instrument,
 };
+
+pub use providers::okx::spot_discovery::{
+    OkxSpotDiscoveryError, to_discovered_instrument as okx_spot_to_discovered_instrument,
+};
