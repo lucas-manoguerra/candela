@@ -83,3 +83,8 @@ pub use providers::lbank::spot_discovery::{
 pub use providers::bitunix::spot_discovery::{
     BitunixSpotDiscoveryError, to_discovered_instrument as bitunix_spot_to_discovered_instrument,
 };
+
+pub use providers::bitunix::futures_discovery::{
+    BitunixFuturesDiscoveryError,
+    to_discovered_instrument as bitunix_futures_to_discovered_instrument,
+};
