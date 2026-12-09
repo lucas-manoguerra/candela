@@ -42,3 +42,6 @@ OKX Spot public instrument metadata now has an isolated API v5 normalizer. It pr
 
 
 OKX SWAP and FUTURES public instrument metadata now have a dedicated derivatives normalizer. It preserves linear/inverse contract classification, settlement/margin currency, exact `ctVal` denomination, raw validated `ctMult`, contract-count trading limits, and raw provider lifecycle fields. SWAP, dated FUTURES, and FUTURES X-Perp are distinguished explicitly; see [ADR-0040](decisions/0040-okx-derivatives-metadata-normalization.md).
+
+
+BingX Spot public symbol metadata now has an isolated normalizer preserving exact numeric trading constraints, quote-denominated notional bounds, raw status, side-specific API permissions, and provider lifecycle timestamps. JSON numeric tokens are parsed with `serde_json` arbitrary precision to avoid binary floating-point rounding; transport and canonical identity resolution remain separate. See [ADR-0041](decisions/0041-bingx-spot-symbol-metadata-normalization.md).

@@ -1,4 +1,5 @@
 //! Provider-specific exchange metadata adapters.
 
 pub mod binance;
+pub mod bingx;
 pub mod okx;
