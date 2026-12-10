@@ -4,12 +4,15 @@
 #![deny(missing_docs)]
 
 mod market_discovery;
+mod market_discovery_partition;
 mod market_discovery_scope;
 pub mod providers;
 
 pub use market_discovery::{
     DiscoveredInstrument, DiscoveryApplyError, DiscoveryApplyOutcome, MarketDiscoveryBatch,
 };
+pub use market_discovery_partition::{MarketDiscoveryPartition, MarketDiscoveryPartitionError};
+
 pub use market_discovery_scope::{
     MarketDiscoveryCoverage, MarketDiscoveryMarketFamily, MarketDiscoveryScope,
 };
