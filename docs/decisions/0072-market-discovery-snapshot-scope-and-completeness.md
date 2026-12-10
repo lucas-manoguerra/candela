@@ -58,7 +58,11 @@ ingestion layer: providers differ in lifecycle filters, category defaults, and
 query mechanisms. A required partition must complete before traversal can be
 complete; optional partitions do not gate that condition. This declaration
 alone does not establish that the declared partitions cover every lifecycle
-state or the full market universe. `MarketDiscoveryPartitionPlan` validates a non-empty set of unique partition identifiers, preserves declaration order, and exposes required partitions independently of optional ones. It does not track execution or establish lifecycle-state coverage. Per-provider coverage evidence remains a separate responsibility.
+state or the full market universe. `MarketDiscoveryPartitionPlan` validates a non-empty set of unique partition
+identifiers, preserves declaration order, and exposes required partitions
+independently of optional ones. It does not track execution or establish
+lifecycle-state coverage. Per-provider coverage evidence remains a separate
+responsibility.
 `MarketDiscoveryPartitionExecution` tracks one declared partition independently
 from its immutable plan. Each accepted page must use the exact expected opaque
 request cursor; `None` explicitly identifies the first request and a provider-
@@ -67,6 +71,15 @@ continuation tokens and cursor discontinuities are rejected without mutating
 execution state. Completion and failure are terminal for that execution value;
 a retry starts a fresh execution. This state proves only that one cursor chain
 terminated, not that its partition covers all lifecycle states or the market.
+`MarketDiscoveryPartitionPlanExecution` creates one execution state for each
+partition in the immutable plan and aggregates traversal status. It reports
+`Complete` only when at least one required partition exists and every required
+partition has terminated successfully. A required failure reports `Failed`;
+optional partitions neither gate completion nor fail the aggregate. Plans with
+no required partitions report `NoRequiredPartitions`, never vacuous completion.
+Unknown partition identifiers and invalid cursor transitions are rejected.
+This aggregate still says nothing about lifecycle-state coverage, full-market
+scope, or snapshot consistency.
 
 ### 3. Distinguish three independent properties
 
