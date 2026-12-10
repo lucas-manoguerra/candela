@@ -12,6 +12,7 @@ mod market_discovery_partition_execution;
 mod market_discovery_partition_plan;
 mod market_discovery_partition_plan_execution;
 mod market_discovery_scope;
+mod market_discovery_snapshot_consistency;
 pub mod providers;
 
 pub use market_discovery::{
@@ -41,6 +42,10 @@ pub use market_discovery_partition_execution::{
 
 pub use market_discovery_scope::{
     MarketDiscoveryCoverage, MarketDiscoveryMarketFamily, MarketDiscoveryScope,
+};
+pub use market_discovery_snapshot_consistency::{
+    MarketDiscoverySnapshotConsistencyBasis, MarketDiscoverySnapshotConsistencyEvidence,
+    MarketDiscoverySnapshotConsistencyEvidenceError,
 };
 pub use providers::binance::coinm_futures::{
     BinanceCoinmFuturesExchangeInfo, BinanceCoinmFuturesInstrument, BinanceCoinmFuturesParseError,
