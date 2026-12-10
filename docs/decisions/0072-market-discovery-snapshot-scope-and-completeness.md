@@ -188,18 +188,70 @@ uncovered query partition, or provider error prevents traversal completion.
 
 ### 5. Absence reconciliation requires explicit evidence
 
-A future reconciliation operation may infer Delisted from absence only when:
+A future reconciliation operation may infer `Delisted` from absence only when
+all eligibility gates below are satisfied for the exact exchange and market
+family. These are conjunctive requirements: passing one gate cannot compensate
+for missing or weaker evidence in another. A missing, ambiguous, stale, or
+unverifiable input blocks absence-based transitions.
 
-1. The snapshot scope identifies the exact exchange and market category.
-2. The query is proven to cover the entire intended listing universe, including
-   relevant lifecycle states.
-3. Every required page and query partition completed successfully.
-4. Provider consistency guarantees or an explicit conservative confirmation
-   policy make absence reliable enough for a lifecycle transition.
+#### 5.1 Reconciliation eligibility gates (design contract only)
 
-Until these conditions are modeled and verified per provider, absence-based
-delisting remains disabled.
+1. **Exact scope identity.** The assessment must identify the exchange, market
+   family, and exact effective query scope. Provider filters, category values,
+   permissions, base-asset selections, lifecycle filters, and any other
+   universe-restricting parameter must be represented. A generic
+   `FullMarket` declaration or a caller-supplied scope value is not proof.
+2. **Exhaustive universe coverage.** Provider-specific documentation or
+   reviewed endpoint evidence must establish that the selected endpoint and
+   query partitions enumerate the intended listing universe. Every lifecycle
+   state relevant to that universe must be accounted for. Each required
+   partition needs a reviewed provenance reference and an explicit explanation
+   of why its response is exhaustive for its declared slice. Observed states,
+   default response behavior, and filter support alone are insufficient.
+   Unknown or unclassified lifecycle states block the gate.
+3. **Successful traversal.** Every required partition and every page in each
+   partition must complete without provider errors, malformed responses,
+   cursor discontinuity, repeated cursor, or omitted required partitions.
+   Optional partitions cannot compensate for an incomplete required partition.
+   A plan with no required partitions is not eligible.
+4. **Consistent observation.** The complete traversal must be tied to a
+   provider-documented point-in-time guarantee or token whose semantics apply
+   to every page and the exact query scope. If the provider offers no such
+   guarantee, a separately specified conservative confirmation policy must
+   define repeated observations, their separation, equality criteria, and
+   failure behavior. Merely attaching a consistency-evidence record does not
+   establish that the guarantee applies or that a policy was executed.
+5. **Freshness and ordering.** The observation time and the maximum permitted
+   snapshot age must be explicit. Before applying an absence transition, the
+   implementation must ensure that no newer positive listing/status
+   observation supersedes the snapshot's observation boundary. Ambiguous or
+   equal-time conflicting observations block the transition.
+6. **Absence semantics.** The provider contract must establish that omission
+   from this exact exhaustive response means absence from the intended listing
+   universe. Visibility flags, API permissions, temporary trading restrictions,
+   scheduled delisting timestamps, and endpoint-specific filtering must not be
+   interpreted as completed delisting without an explicit lifecycle contract.
+7. **Canonical identity and bounded effects.** Every candidate absent listing
+   must already have an unambiguous canonical listing identity and belong to the
+   exact assessed scope. The operation may only append a `Delisted` status for
+   those candidates; it must not delete listings, canonical instruments, asset
+   references, or history.
+8. **Atomic, conflict-aware application.** The snapshot records and any
+   absence-derived status transitions must be staged against one catalog
+   candidate and committed atomically. The operation must detect catalog
+   changes that invalidate the assessed observation and reject conflicting
+   concurrent updates rather than overwriting newer information.
+9. **Auditable decision provenance.** The applied result must retain the
+   assessment/snapshot identity, exact scope and partition plan, source
+   references, consistency basis, observation time, and the specific gate
+   evidence used. An operator must be able to explain why each absence-derived
+   transition was permitted.
 
+These gates define a future acceptance contract, not a runtime readiness API.
+The current assessment types record caller declarations and provenance but do
+not verify provider documentation, endpoint behavior, policy execution,
+freshness, canonical candidate scope, or catalog concurrency. Therefore no
+current assessment is sufficient to authorize absence reconciliation.
 ### 6. Preserve listing history; never delete canonical mappings
 
 Reconciliation must retain the InstrumentListing and append a timestamped

@@ -44,6 +44,7 @@ This document records what the referenced public instrument endpoints document t
 5. **Provider-specific pagination must be explicit.** Bybit requires cursor-chain validation for Linear, Inverse, and Options; Spot is non-paginated. Other providers currently have no pagination contract documented in the reviewed instrument endpoints.
 6. **Consistency must remain an independent dimension.** Do not promote a completed traversal to a consistent snapshot without a provider guarantee or an explicit conservative confirmation policy.
 7. **Unknown is fail-closed.** Missing evidence means no absence-based status transition. Existing positive observations may still be applied through `MarketDiscoveryBatch`.
+8. **Eligibility is conjunctive and auditable.** Before any future absence reconciliation, validate exact effective query scope, exhaustive provider-universe and lifecycle coverage, successful required-partition traversal, point-in-time consistency or an executed conservative confirmation policy, snapshot freshness and ordering, provider omission semantics, canonical candidate identity, conflict-aware atomic application, and retained decision provenance. See the eligibility contract in ADR-0072, section 5.1.
 
 ## Evidence and source documentation
 
