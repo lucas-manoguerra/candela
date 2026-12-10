@@ -49,7 +49,19 @@ A future MarketDiscoverySnapshot must carry explicit metadata for:
 - Page/partition traversal state.
 - Provider consistency guarantees, when documented.
 
-### 2. Distinguish three independent properties
+### 2. Declare provider-specific query partitions without normalizing their filters
+
+`MarketDiscoveryPartition` identifies one query partition using a non-empty,
+opaque caller-defined key and declares whether that partition is required for
+traversal completion. The key is intentionally not interpreted by the shared
+ingestion layer: providers differ in lifecycle filters, category defaults, and
+query mechanisms. A required partition must complete before traversal can be
+complete; optional partitions do not gate that condition. This declaration
+alone does not establish that the declared partitions cover every lifecycle
+state or the full market universe. Partition-plan validation and per-provider
+coverage evidence remain separate responsibilities.
+
+### 3. Distinguish three independent properties
 
 Snapshot handling must not collapse these concepts into one complete flag:
 
@@ -65,7 +77,7 @@ A filtered query may be fully traversed but is not a full market snapshot.
 A cursor traversal may terminate but still lack a point-in-time consistency
 guarantee.
 
-### 3. Partial snapshots are non-destructive
+### 4. Partial snapshots are non-destructive
 
 Records observed in a partial or filtered snapshot may be applied through the
 existing atomic batch path. Missing listings must not be changed based on
@@ -74,7 +86,7 @@ partial or filtered results.
 A failed request, invalid response, cursor discontinuity, repeated cursor,
 uncovered query partition, or provider error prevents traversal completion.
 
-### 4. Absence reconciliation requires explicit evidence
+### 5. Absence reconciliation requires explicit evidence
 
 A future reconciliation operation may infer Delisted from absence only when:
 
@@ -88,7 +100,7 @@ A future reconciliation operation may infer Delisted from absence only when:
 Until these conditions are modeled and verified per provider, absence-based
 delisting remains disabled.
 
-### 5. Preserve listing history; never delete canonical mappings
+### 6. Preserve listing history; never delete canonical mappings
 
 Reconciliation must retain the InstrumentListing and append a timestamped
 ListingStatusSnapshot with TradingStatus::Delisted. It must not delete the
@@ -99,7 +111,7 @@ A reconciliation timestamp must not overwrite a newer status observation.
 Conflicting observations at the same timestamp must fail atomically; exact
 replays remain idempotent.
 
-### 6. Apply a snapshot and any reconciliation atomically
+### 7. Apply a snapshot and any reconciliation atomically
 
 When implemented, record application and eligible absence reconciliation must
 be staged against one catalog candidate. The original catalog must remain
