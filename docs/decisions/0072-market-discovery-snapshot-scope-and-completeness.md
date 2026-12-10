@@ -320,3 +320,15 @@ A descriptor is not an executed-request record: it does not prove that an
 adapter built or sent a request, that the request matched the declared scope,
 or that the provider accepted it. Actual request construction and observation
 must be modeled separately when provider transports are introduced.
+
+### Prepared page requests
+
+`MarketDiscoveryPartitionExecution::prepare_page_request` produces an immutable
+`MarketDiscoveryPreparedPageRequest` containing the operation descriptor, exact
+partition identifier, and cursor currently expected by that pending traversal.
+Preparation does not reserve or mutate the execution, so callers must prepare
+again if traversal state changes before dispatch. The descriptor/partition
+compatibility remains the adapter caller's responsibility. This value is not
+proof of request construction, dispatch, or provider response; successful page
+responses still advance traversal only through the existing cursor-validation
+API. See ADR-0072.
