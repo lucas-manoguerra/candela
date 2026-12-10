@@ -59,6 +59,14 @@ query mechanisms. A required partition must complete before traversal can be
 complete; optional partitions do not gate that condition. This declaration
 alone does not establish that the declared partitions cover every lifecycle
 state or the full market universe. `MarketDiscoveryPartitionPlan` validates a non-empty set of unique partition identifiers, preserves declaration order, and exposes required partitions independently of optional ones. It does not track execution or establish lifecycle-state coverage. Per-provider coverage evidence remains a separate responsibility.
+`MarketDiscoveryPartitionExecution` tracks one declared partition independently
+from its immutable plan. Each accepted page must use the exact expected opaque
+request cursor; `None` explicitly identifies the first request and a provider-
+terminated chain, while an empty continuation token is invalid. Repeated
+continuation tokens and cursor discontinuities are rejected without mutating
+execution state. Completion and failure are terminal for that execution value;
+a retry starts a fresh execution. This state proves only that one cursor chain
+terminated, not that its partition covers all lifecycle states or the market.
 
 ### 3. Distinguish three independent properties
 
