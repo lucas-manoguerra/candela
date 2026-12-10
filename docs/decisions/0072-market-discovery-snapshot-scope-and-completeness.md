@@ -291,3 +291,19 @@ unchanged if any record, status observation, or reconciliation step fails.
 - crates/candela-ingestion/src/market_discovery.rs
 - crates/candela-domain/src/instrument/market_catalog.rs
 - crates/candela-domain/src/instrument/market_catalog/status.rs
+
+### Explicit effective query parameters
+
+`MarketDiscoveryEffectiveQueryScope` supplements the normalized exchange/market
+family and coverage-intent declaration with caller-supplied, non-secret provider
+query parameters. Parameter keys are unique and sorted deterministically; values
+remain opaque and are preserved exactly. This makes the declared query intent
+comparable without embedding provider wire formats in the shared contract.
+
+The type is not a capture of an HTTP request and cannot prove that the adapter
+sent the declared parameters, that no additional restriction was applied, or
+that the provider's response is exhaustive. Provider adapters must canonicalize
+parameter values and must never place credentials, signatures, or secrets in
+this metadata. `FullMarket` remains an intent declaration only. Effective query
+scope must be correlated with the actual request and provider evidence before
+it can contribute to any future reconciliation gate.
