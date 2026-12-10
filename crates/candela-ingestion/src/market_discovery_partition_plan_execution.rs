@@ -3,6 +3,7 @@
 use crate::{
     MarketDiscoveryPartitionExecution, MarketDiscoveryPartitionExecutionError,
     MarketDiscoveryPartitionExecutionStatus, MarketDiscoveryPartitionPlan,
+    MarketDiscoveryPreparedPageRequest, MarketDiscoveryPreparedPageRequestError,
 };
 
 /// Aggregate traversal state derived from the required partitions in a plan.
@@ -104,6 +105,22 @@ impl MarketDiscoveryPartitionPlanExecution {
         Ok(())
     }
 
+    /// Records a successfully validated page using its previously prepared request.
+    ///
+    /// The request's partition identifier selects the plan entry. The underlying
+    /// execution verifies that the request belongs to that partition and that its
+    /// cursor is still current. Descriptor compatibility remains the caller's
+    /// responsibility. Call only after the adapter validates the response.
+    pub fn record_prepared_page(
+        &mut self,
+        request: &MarketDiscoveryPreparedPageRequest,
+        next_cursor: Option<&str>,
+    ) -> Result<(), MarketDiscoveryPartitionPlanExecutionError> {
+        self.partition_execution_mut(request.partition_id())?
+            .record_prepared_page(request, next_cursor)?;
+        Ok(())
+    }
+
     /// Marks the identified partition execution as failed.
     pub fn mark_failed(
         &mut self,
@@ -138,6 +155,9 @@ pub enum MarketDiscoveryPartitionPlanExecutionError {
     /// The identified partition rejected the requested state transition.
     #[error(transparent)]
     PartitionExecution(#[from] MarketDiscoveryPartitionExecutionError),
+    /// The prepared page request did not match its partition execution.
+    #[error(transparent)]
+    PreparedPageRequest(#[from] MarketDiscoveryPreparedPageRequestError),
 }
 
 #[cfg(test)]
@@ -265,6 +285,45 @@ mod tests {
         assert_eq!(
             execution.record_page("unknown", None, None),
             Err(MarketDiscoveryPartitionPlanExecutionError::UnknownPartition("unknown".to_owned()))
+        );
+        assert_eq!(
+            execution.status(),
+            MarketDiscoveryPartitionPlanExecutionStatus::Pending
+        );
+    }
+
+    #[test]
+    fn records_prepared_page_on_the_partition_selected_by_its_request() {
+        use crate::{
+            MarketDiscoveryCoverage, MarketDiscoveryEffectiveQueryScope,
+            MarketDiscoveryMarketFamily, MarketDiscoveryQueryDescriptor,
+            MarketDiscoveryQueryParameter, MarketDiscoveryScope,
+        };
+        use candela_domain::market::Exchange;
+
+        let mut execution = execution();
+        let scope = MarketDiscoveryScope::new(
+            Exchange::Bybit,
+            MarketDiscoveryMarketFamily::LinearDerivatives,
+            MarketDiscoveryCoverage::FullMarket,
+        );
+        let effective = MarketDiscoveryEffectiveQueryScope::new(
+            scope,
+            [MarketDiscoveryQueryParameter::new("category", "linear").unwrap()],
+        )
+        .unwrap();
+        let descriptor =
+            MarketDiscoveryQueryDescriptor::new("bybit:v5:instruments", effective).unwrap();
+        let request = execution
+            .partition("required:trading")
+            .unwrap()
+            .prepare_page_request(descriptor)
+            .unwrap();
+
+        execution.record_prepared_page(&request, None).unwrap();
+        assert_eq!(
+            execution.partition("required:trading").unwrap().status(),
+            MarketDiscoveryPartitionExecutionStatus::Complete
         );
         assert_eq!(
             execution.status(),
