@@ -94,7 +94,24 @@ does not prove that an endpoint returns the declared states, and does not prove
 that all relevant states or the market universe are covered. Provider-specific
 endpoint semantics and evidence provenance must be modeled separately before
 scope coverage can be established. Traversal completion and snapshot
-consistency remain independent.
+
+
+### 2.2 Record lifecycle coverage evidence provenance
+
+`MarketDiscoveryLifecycleCoverageEvidence` binds a partition's normalized state
+set to a claim basis and a stable source reference. The basis distinguishes
+observed response states, documented default behavior, documented lifecycle
+filters, and an explicitly exhaustive lifecycle-universe contract. Only the last
+category asserts exhaustiveness; a response observation, default-state list, or
+filter mapping is not an exhaustive-universe guarantee.
+
+The record is auditable metadata, not an automatic verification mechanism. The
+source must be reviewed by the provider adapter maintainer, and the reference
+must identify the exact contract or captured evidence supporting the claim. The
+current provider capability matrix does not establish an exhaustive lifecycle
+universe for any reviewed endpoint, so no provider should currently make that
+strongest claim. This remains independent from traversal completion and
+snapshot consistency.
 ### 3. Distinguish three independent properties
 
 Snapshot handling must not collapse these concepts into one complete flag:
