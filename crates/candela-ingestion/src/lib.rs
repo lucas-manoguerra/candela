@@ -4,6 +4,7 @@
 #![deny(missing_docs)]
 
 mod market_discovery;
+mod market_discovery_effective_query_scope;
 mod market_discovery_lifecycle_coverage;
 mod market_discovery_lifecycle_coverage_assessment;
 mod market_discovery_lifecycle_coverage_evidence;
@@ -18,6 +19,10 @@ pub mod providers;
 
 pub use market_discovery::{
     DiscoveredInstrument, DiscoveryApplyError, DiscoveryApplyOutcome, MarketDiscoveryBatch,
+};
+pub use market_discovery_effective_query_scope::{
+    MarketDiscoveryEffectiveQueryScope, MarketDiscoveryEffectiveQueryScopeError,
+    MarketDiscoveryQueryParameter, MarketDiscoveryQueryParameterError,
 };
 pub use market_discovery_lifecycle_coverage::{
     MarketDiscoveryLifecycleCoverage, MarketDiscoveryLifecycleCoverageError,
