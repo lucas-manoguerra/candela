@@ -67,6 +67,23 @@ pub enum StorageError {
     /// The event journal count could not be represented by the host usize.
     #[error("event journal count exceeds the platform addressable range")]
     InvalidEventCount,
+    /// A persisted per-instrument sequence high-water mark is malformed or non-canonical.
+    #[error("persisted trade sequence high-water mark is invalid")]
+    InvalidTradeSequenceState,
+    /// The persisted high-water mark differs from the maximum sequence in the event journal.
+    #[error(
+        "persisted trade sequence state does not match the journal for instrument {instrument_id}"
+    )]
+    TradeSequenceStateMismatch {
+        /// Instrument whose durable sequence state is inconsistent.
+        instrument_id: String,
+    },
+    /// No fallback sequence remains after the instrument reached the maximum `u64` value.
+    #[error("trade sequence space is exhausted for instrument {instrument_id}")]
+    TradeSequenceExhausted {
+        /// Instrument whose sequence space is exhausted.
+        instrument_id: String,
+    },
     /// Recovery requires a fresh, empty in-memory projection.
     #[error("trade projection supplied for recovery must have an empty ledger")]
     NonEmptyProjection,
