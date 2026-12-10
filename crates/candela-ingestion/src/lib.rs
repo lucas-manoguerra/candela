@@ -5,6 +5,7 @@
 
 mod market_discovery;
 mod market_discovery_lifecycle_coverage;
+mod market_discovery_lifecycle_coverage_evidence;
 mod market_discovery_partition;
 mod market_discovery_partition_execution;
 mod market_discovery_partition_plan;
@@ -17,6 +18,10 @@ pub use market_discovery::{
 };
 pub use market_discovery_lifecycle_coverage::{
     MarketDiscoveryLifecycleCoverage, MarketDiscoveryLifecycleCoverageError,
+};
+pub use market_discovery_lifecycle_coverage_evidence::{
+    MarketDiscoveryLifecycleCoverageEvidence, MarketDiscoveryLifecycleCoverageEvidenceBasis,
+    MarketDiscoveryLifecycleCoverageEvidenceError,
 };
 pub use market_discovery_partition::{MarketDiscoveryPartition, MarketDiscoveryPartitionError};
 pub use market_discovery_partition_plan::{

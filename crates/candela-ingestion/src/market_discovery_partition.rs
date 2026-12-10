@@ -1,6 +1,6 @@
 //! Provider-neutral identity and requirement metadata for discovery query partitions.
 
-use crate::MarketDiscoveryLifecycleCoverage;
+use crate::{MarketDiscoveryLifecycleCoverage, MarketDiscoveryLifecycleCoverageEvidence};
 
 /// One explicitly declared query partition within a market discovery scope.
 ///
@@ -15,6 +15,7 @@ pub struct MarketDiscoveryPartition {
     id: String,
     required: bool,
     lifecycle_coverage: Option<MarketDiscoveryLifecycleCoverage>,
+    lifecycle_coverage_evidence: Option<MarketDiscoveryLifecycleCoverageEvidence>,
 }
 
 impl MarketDiscoveryPartition {
@@ -34,15 +35,30 @@ impl MarketDiscoveryPartition {
             id,
             required,
             lifecycle_coverage: None,
+            lifecycle_coverage_evidence: None,
         })
     }
 
     /// Declares the normalized lifecycle states this partition is intended to cover.
     ///
-    /// This is caller-supplied intent, not verified provider evidence. An absent
-    /// declaration means lifecycle coverage is unspecified.
+    /// This is caller-supplied intent, not verified provider evidence. Replacing
+    /// this declaration clears any evidence previously attached to the partition.
     pub fn with_lifecycle_coverage(mut self, coverage: MarketDiscoveryLifecycleCoverage) -> Self {
         self.lifecycle_coverage = Some(coverage);
+        self.lifecycle_coverage_evidence = None;
+        self
+    }
+
+    /// Attaches provenance and a claim category for this partition's lifecycle coverage.
+    ///
+    /// The evidence record supplies the partition's lifecycle coverage as well as
+    /// its source metadata, preventing the two state sets from diverging.
+    pub fn with_lifecycle_coverage_evidence(
+        mut self,
+        evidence: MarketDiscoveryLifecycleCoverageEvidence,
+    ) -> Self {
+        self.lifecycle_coverage = Some(evidence.coverage().clone());
+        self.lifecycle_coverage_evidence = Some(evidence);
         self
     }
 
@@ -60,6 +76,11 @@ impl MarketDiscoveryPartition {
     pub fn lifecycle_coverage(&self) -> Option<&MarketDiscoveryLifecycleCoverage> {
         self.lifecycle_coverage.as_ref()
     }
+
+    /// Returns the optional provenance record attached to this partition's coverage.
+    pub fn lifecycle_coverage_evidence(&self) -> Option<&MarketDiscoveryLifecycleCoverageEvidence> {
+        self.lifecycle_coverage_evidence.as_ref()
+    }
 }
 
 /// Validation failure when declaring a market discovery partition.
@@ -75,6 +96,11 @@ mod tests {
     use super::*;
     use candela_domain::instrument::TradingStatus;
 
+    fn coverage() -> MarketDiscoveryLifecycleCoverage {
+        MarketDiscoveryLifecycleCoverage::new([TradingStatus::PreLaunch, TradingStatus::Trading])
+            .unwrap()
+    }
+
     #[test]
     fn preserves_opaque_identifier_and_required_flag() {
         let partition = MarketDiscoveryPartition::new("status:PreLaunch", true).unwrap();
@@ -82,6 +108,7 @@ mod tests {
         assert_eq!(partition.id(), "status:PreLaunch");
         assert!(partition.is_required());
         assert!(partition.lifecycle_coverage().is_none());
+        assert!(partition.lifecycle_coverage_evidence().is_none());
     }
 
     #[test]
@@ -113,17 +140,51 @@ mod tests {
 
     #[test]
     fn attaches_lifecycle_coverage_without_changing_partition_identity() {
-        let coverage = MarketDiscoveryLifecycleCoverage::new([
-            TradingStatus::PreLaunch,
-            TradingStatus::Trading,
-        ])
-        .unwrap();
         let partition = MarketDiscoveryPartition::new("bybit:linear:default", true)
             .unwrap()
-            .with_lifecycle_coverage(coverage.clone());
+            .with_lifecycle_coverage(coverage());
 
         assert_eq!(partition.id(), "bybit:linear:default");
         assert!(partition.is_required());
-        assert_eq!(partition.lifecycle_coverage(), Some(&coverage));
+        assert_eq!(partition.lifecycle_coverage(), Some(&coverage()));
+        assert!(partition.lifecycle_coverage_evidence().is_none());
+    }
+
+    #[test]
+    fn evidence_sets_coverage_and_provenance_together() {
+        let evidence = MarketDiscoveryLifecycleCoverageEvidence::new(
+            coverage(),
+            crate::MarketDiscoveryLifecycleCoverageEvidenceBasis::DocumentedLifecycleFilter,
+            "provider-api-docs#status",
+        )
+        .unwrap();
+        let partition = MarketDiscoveryPartition::new("bybit:linear:status", true)
+            .unwrap()
+            .with_lifecycle_coverage_evidence(evidence.clone());
+
+        assert_eq!(partition.lifecycle_coverage(), Some(&coverage()));
+        assert_eq!(partition.lifecycle_coverage_evidence(), Some(&evidence));
+    }
+
+    #[test]
+    fn replacing_coverage_clears_stale_evidence() {
+        let evidence = MarketDiscoveryLifecycleCoverageEvidence::new(
+            coverage(),
+            crate::MarketDiscoveryLifecycleCoverageEvidenceBasis::ObservedResponse,
+            "captured-response:2026-12-10",
+        )
+        .unwrap();
+        let partition = MarketDiscoveryPartition::new("provider:query", true)
+            .unwrap()
+            .with_lifecycle_coverage_evidence(evidence)
+            .with_lifecycle_coverage(
+                MarketDiscoveryLifecycleCoverage::new([TradingStatus::Delisted]).unwrap(),
+            );
+
+        assert_eq!(
+            partition.lifecycle_coverage().unwrap().states(),
+            &[TradingStatus::Delisted]
+        );
+        assert!(partition.lifecycle_coverage_evidence().is_none());
     }
 }
