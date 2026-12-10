@@ -149,3 +149,9 @@ Market discovery query intent now has a `MarketDiscoveryQueryDescriptor` that
 associates a stable provider-operation identifier with its declared effective
 query scope. It is a prepared semantic descriptor only, not evidence of an
 actual request or provider response. See ADR-0072.
+
+The ingestion discovery contract can now prepare a typed page request from a
+pending partition execution. `MarketDiscoveryPreparedPageRequest` binds the
+operation descriptor to the partition and exact expected cursor without
+mutating or reserving execution state; it is not evidence of a dispatched
+request. See ADR-0072.
