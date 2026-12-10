@@ -409,3 +409,24 @@ before upgrading the evidence basis.
 Provider contract references (reviewed 2026-12-10):
 - https://bybit-exchange.github.io/docs/v5/market/instrument
 - https://bybit-exchange.github.io/docs/v5/changelog
+
+### Validated Bybit Linear response pages
+
+The Bybit Linear response-page validator composes the existing category-specific
+instrument parser with the prepared page query. It validates the provider API
+result and `result.category`, then requires every returned instrument's raw
+provider status to match the exact status filter declared by the prepared
+request. This prevents a page from advancing the wrong lifecycle partition.
+
+The provider's `result.nextPageCursor` is retained byte-for-byte when non-empty;
+an empty string is interpreted as the documented terminal marker, while a
+whitespace-only value is rejected. The resulting page retains the prepared
+request identity and can record progress only against the matching plan
+execution. Replaying a page or recording it against a different execution is
+rejected by the existing execution identity and cursor checks.
+
+This layer performs no HTTP dispatch, response freshness assessment, snapshot
+consistency verification, or exhaustive-universe proof. It validates a parsed
+page against the declared query and records traversal progress only after that
+validation succeeds. The existing instrument normalizer remains responsible
+for typed instrument fields and canonical lifecycle normalization.
