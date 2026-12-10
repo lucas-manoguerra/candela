@@ -72,6 +72,42 @@ fn instrument_requires_registered_assets_and_exact_replay_is_idempotent() {
 }
 
 #[test]
+fn market_catalog_iterates_over_all_listings_in_deterministic_order() {
+    let mut catalog = MarketCatalog::new();
+    catalog
+        .register_asset(asset("asset:btc", "BTC", "Bitcoin"))
+        .unwrap();
+    catalog
+        .register_asset(asset("asset:usdt", "USDT", "Tether"))
+        .unwrap();
+    catalog
+        .register_instrument(instrument(InstrumentKind::Spot))
+        .unwrap();
+
+    let instrument_id = InstrumentId::new("instrument:btc-usdt").unwrap();
+    let binance = InstrumentListing::new(
+        instrument_id.clone(),
+        Exchange::Binance,
+        Symbol::new("BTCUSDT").unwrap(),
+        MarketProduct::Spot,
+    );
+    let okx = InstrumentListing::new(
+        instrument_id.clone(),
+        Exchange::Okx,
+        Symbol::new("BTC-USDT").unwrap(),
+        MarketProduct::Spot,
+    );
+    catalog.add_listing(okx.clone()).unwrap();
+    catalog.add_listing(binance.clone()).unwrap();
+
+    assert_eq!(
+        catalog.listings().cloned().collect::<Vec<_>>(),
+        vec![binance, okx]
+    );
+    assert_eq!(catalog.listings_for(&instrument_id).count(), 2);
+}
+
+#[test]
 fn listing_product_must_match_canonical_instrument_kind() {
     let mut catalog = MarketCatalog::new();
     catalog
