@@ -7,6 +7,7 @@ mod market_discovery;
 mod market_discovery_partition;
 mod market_discovery_partition_execution;
 mod market_discovery_partition_plan;
+mod market_discovery_partition_plan_execution;
 mod market_discovery_scope;
 pub mod providers;
 
@@ -16,6 +17,10 @@ pub use market_discovery::{
 pub use market_discovery_partition::{MarketDiscoveryPartition, MarketDiscoveryPartitionError};
 pub use market_discovery_partition_plan::{
     MarketDiscoveryPartitionPlan, MarketDiscoveryPartitionPlanError,
+};
+pub use market_discovery_partition_plan_execution::{
+    MarketDiscoveryPartitionPlanExecution, MarketDiscoveryPartitionPlanExecutionError,
+    MarketDiscoveryPartitionPlanExecutionStatus,
 };
 
 pub use market_discovery_partition_execution::{
