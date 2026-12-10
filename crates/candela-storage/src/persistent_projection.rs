@@ -6,8 +6,27 @@ use candela_domain::market_data::{
 
 use crate::{
     error::StorageError,
+    provider_message::{IngestedTradeDisposition, ProviderMessageKey},
     sqlite_store::{AppendDisposition, SqliteTradeEventStore},
 };
+
+/// Result of durably applying a provider message to the trade projection.
+pub struct IngestedTradeUpdate {
+    projection_update: MarketTradeProjectionUpdate,
+    disposition: IngestedTradeDisposition,
+}
+
+impl IngestedTradeUpdate {
+    /// Returns the corresponding domain projection update.
+    pub const fn projection_update(&self) -> &MarketTradeProjectionUpdate {
+        &self.projection_update
+    }
+
+    /// Returns whether this provider message or lifecycle event was already recorded.
+    pub const fn disposition(&self) -> IngestedTradeDisposition {
+        self.disposition
+    }
+}
 
 /// SQLite-backed coordinator for a durable trade journal and its OHLCV projection.
 ///
@@ -61,6 +80,11 @@ impl SqliteMarketTradeProjection {
         self.store.event_count()
     }
 
+    /// Returns the number of durable provider-message keys for this instrument.
+    pub fn provider_message_count(&self) -> Result<usize, StorageError> {
+        self.store.provider_message_count()
+    }
+
     /// Validates, durably appends, and publishes one lifecycle event.
     ///
     /// Domain validation and full OHLCV aggregation happen against a cloned candidate
@@ -80,6 +104,39 @@ impl SqliteMarketTradeProjection {
             }
             _ => Err(StorageError::ProjectionJournalMismatch),
         }
+    }
+
+    /// Applies one normalized provider message with durable message-level deduplication.
+    ///
+    /// The provider message key and canonical lifecycle event are committed in one
+    /// SQLite transaction. Replaying the same key and event is idempotent; reusing a
+    /// key with different event content is rejected. A new message key that carries
+    /// an already-journaled identical lifecycle event is also recorded without
+    /// appending a duplicate event.
+    pub fn apply_ingested(
+        &mut self,
+        key: ProviderMessageKey,
+        event: MarketTradeEvent,
+    ) -> Result<IngestedTradeUpdate, StorageError> {
+        self.store.validate_provider_message(&key, &event)?;
+        let mut candidate = self.projection.clone();
+        let update = candidate.apply(event.clone())?;
+        let disposition = self.store.append_ingested(&key, &event)?;
+
+        match (update.changed(), disposition) {
+            (true, IngestedTradeDisposition::Appended) => self.projection = candidate,
+            (
+                false,
+                IngestedTradeDisposition::DuplicateMessage
+                | IngestedTradeDisposition::DuplicateEvent,
+            ) => {}
+            _ => return Err(StorageError::ProjectionJournalMismatch),
+        }
+
+        Ok(IngestedTradeUpdate {
+            projection_update: update,
+            disposition,
+        })
     }
 
     fn recover(

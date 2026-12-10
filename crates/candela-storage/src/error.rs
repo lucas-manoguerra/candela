@@ -51,6 +51,19 @@ pub enum StorageError {
         /// Instrument whose journal is already open for writing.
         instrument_id: String,
     },
+    /// A provider message identifier was reused for different canonical event content.
+    #[error(
+        "provider message {message_id} from source {source_id} was reused with different content"
+    )]
+    ProviderMessageConflict {
+        /// Provider/feed namespace.
+        source_id: String,
+        /// Provider-assigned message identifier.
+        message_id: String,
+    },
+    /// The provider-message inbox count could not be represented by the host usize.
+    #[error("provider message inbox count exceeds the platform addressable range")]
+    InvalidProviderMessageCount,
     /// The event journal count could not be represented by the host usize.
     #[error("event journal count exceeds the platform addressable range")]
     InvalidEventCount,

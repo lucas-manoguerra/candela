@@ -31,7 +31,7 @@ The current storage API atomically appends one `MarketTradeEvent` and publishes 
 
 - The domain remains provider-neutral and can be tested without network access. Storage remains responsible for durable canonical events and projection consistency.
 - Provider-specific semantics are isolated at the adapter boundary; the ingestion coordinator owns cross-provider identity, revision, and ordering invariants.
-- Exactly-once processing is not claimed by the current implementation. Before implementing a live provider, storage needs an atomic provider-message inbox/deduplication record and durable sequence allocation, or the provider must supply stable ordering and idempotency semantics that can be enforced with existing persisted fields.
+- Exactly-once processing is not claimed by the current implementation. The atomic provider-message inbox is implemented; durable fallback sequence allocation and provider-specific ordering guarantees remain prerequisites for providers that cannot supply enforceable stable ordering semantics.
 - Providers without stable execution IDs cannot safely support corrections/cancellations across restarts unless an adapter can derive a stable identity from a documented immutable key. Heuristic matching by timestamp/price/volume is not acceptable as canonical identity.
 - Async transport can evolve independently from the deterministic synchronous ingestion core. Bounded queues and explicit backpressure prevent network bursts from causing unbounded memory growth.
 - No provider integration is implemented by this decision. Concrete adapter APIs will be introduced with the first provider and validated against captured, sanitized protocol fixtures plus deterministic replay tests.
@@ -45,3 +45,13 @@ The current storage API atomically appends one `MarketTradeEvent` and publishes 
 - Backfill/live-overlap tests prove deterministic reconciliation independent of delivery order.
 - Failure-injection tests cover database commit failure, queue saturation, reconnect/replay, and process termination between durable commit and downstream notification.
 - No provider SDK, transport, or async dependency may appear in `candela-domain` or `candela-storage`.
+
+## Implementation status (2026-12-08)
+
+The first durable provider-message inbox is implemented in candela-storage:
+
+- SQLite schema version 2 adds an append-only provider_messages table keyed by instrument, stable TradeSourceId, and ProviderMessageId.
+- The inbox row references the canonical journal event. The key and event append are committed in one BEGIN IMMEDIATE transaction; a failed inbox insert rolls back the event append.
+- Exact message replay is ignored, a new message key for an identical lifecycle event is recorded without duplicating the event, and conflicting reuse of a message key is rejected.
+- The inbox is recovered implicitly with the authoritative event journal; no in-memory deduplication state is required after restart.
+- This does not yet claim end-to-end exactly-once ingestion. The ingestion coordinator, provider adapters, durable fallback TradeSequence allocator, downstream outbox/cursor, and provider-specific ordering guarantees remain separate work.
