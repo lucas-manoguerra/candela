@@ -58,8 +58,7 @@ ingestion layer: providers differ in lifecycle filters, category defaults, and
 query mechanisms. A required partition must complete before traversal can be
 complete; optional partitions do not gate that condition. This declaration
 alone does not establish that the declared partitions cover every lifecycle
-state or the full market universe. Partition-plan validation and per-provider
-coverage evidence remain separate responsibilities.
+state or the full market universe. `MarketDiscoveryPartitionPlan` validates a non-empty set of unique partition identifiers, preserves declaration order, and exposes required partitions independently of optional ones. It does not track execution or establish lifecycle-state coverage. Per-provider coverage evidence remains a separate responsibility.
 
 ### 3. Distinguish three independent properties
 
