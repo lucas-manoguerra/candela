@@ -269,3 +269,121 @@ fn requires_explicit_quote_denominated_settlement_asset() {
         Err(BybitLinearDiscoveryError::QuoteSettlementMismatch { .. })
     ));
 }
+
+fn prepared_trading_page_request() -> (
+    candela_ingestion::MarketDiscoveryPartitionPlanExecution,
+    candela_ingestion::MarketDiscoveryPreparedPageRequest,
+) {
+    use candela_ingestion::{
+        MarketDiscoveryCoverage, MarketDiscoveryEffectiveQueryScope, MarketDiscoveryMarketFamily,
+        MarketDiscoveryQueryDescriptor, MarketDiscoveryQueryParameter, MarketDiscoveryScope,
+        bybit_linear_partition_plan,
+    };
+
+    let plan = bybit_linear_partition_plan().unwrap();
+    let execution = candela_ingestion::MarketDiscoveryPartitionPlanExecution::new(&plan);
+    let scope = MarketDiscoveryScope::new(
+        Exchange::Bybit,
+        MarketDiscoveryMarketFamily::LinearDerivatives,
+        MarketDiscoveryCoverage::Filtered,
+    );
+    let effective = MarketDiscoveryEffectiveQueryScope::new(
+        scope,
+        [
+            MarketDiscoveryQueryParameter::new("category", "linear").unwrap(),
+            MarketDiscoveryQueryParameter::new("limit", "1000").unwrap(),
+            MarketDiscoveryQueryParameter::new("status", "Trading").unwrap(),
+        ],
+    )
+    .unwrap();
+    let descriptor = MarketDiscoveryQueryDescriptor::new(
+        candela_ingestion::BYBIT_LINEAR_INSTRUMENTS_OPERATION_ID,
+        effective,
+    )
+    .unwrap();
+    let request = execution
+        .partition("status:Trading")
+        .unwrap()
+        .prepare_page_request(descriptor)
+        .unwrap();
+
+    (execution, request)
+}
+
+fn trading_only_response() -> String {
+    let mut value: serde_json::Value = serde_json::from_str(RESPONSE).unwrap();
+    let trading = value["result"]["list"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|instrument| instrument["status"] == "Trading")
+        .cloned()
+        .collect::<Vec<_>>();
+    value["result"]["list"] = serde_json::Value::Array(trading);
+    serde_json::to_string(&value).unwrap()
+}
+
+#[test]
+fn converts_and_applies_a_complete_validated_page_before_recording_its_cursor() {
+    let (mut execution, request) = prepared_trading_page_request();
+    let response = trading_only_response();
+    let page = candela_ingestion::BybitLinearInstrumentsPage::parse(&response, &request).unwrap();
+    let mut catalog = perpetual_catalog(true, true);
+
+    let batch = page
+        .to_discovery_batch(&catalog, revision(), observed_at())
+        .unwrap();
+    let outcome = batch.apply(&mut catalog).unwrap();
+    page.record_in(&mut execution).unwrap();
+
+    assert_eq!(outcome.records_processed, 1);
+    assert_eq!(
+        execution
+            .partition("status:Trading")
+            .unwrap()
+            .expected_cursor(),
+        Some("first%3DBIOUSDT%26last%3DBIOUSDT")
+    );
+    assert_eq!(
+        execution.status(),
+        candela_ingestion::MarketDiscoveryPartitionPlanExecutionStatus::Pending
+    );
+    let id = InstrumentId::new("instrument:btc-usdt-linear-perpetual").unwrap();
+    let listing = catalog.listings_for(&id).next().unwrap();
+    assert_eq!(
+        catalog.current_listing_status(listing).unwrap().status(),
+        TradingStatus::Trading
+    );
+}
+
+#[test]
+fn page_mapping_failure_returns_no_batch_and_does_not_advance_partition_cursor() {
+    let (execution, request) = prepared_trading_page_request();
+    let mut value: serde_json::Value = serde_json::from_str(&trading_only_response()).unwrap();
+    let mut second = value["result"]["list"][0].clone();
+    second["symbol"] = serde_json::Value::String("ETHUSDT".to_owned());
+    second["baseCoin"] = serde_json::Value::String("ETH".to_owned());
+    second.as_object_mut().unwrap().remove("symbolId");
+    value["result"]["list"].as_array_mut().unwrap().push(second);
+    let json = serde_json::to_string(&value).unwrap();
+    let page = candela_ingestion::BybitLinearInstrumentsPage::parse(&json, &request).unwrap();
+
+    let error = page
+        .to_discovery_batch(&perpetual_catalog(true, true), revision(), observed_at())
+        .unwrap_err();
+
+    assert!(matches!(
+        error,
+        candela_ingestion::BybitLinearInstrumentsPageDiscoveryError::Instrument {
+            instrument_index: 1,
+            source: BybitLinearDiscoveryError::UnboundAsset(reference),
+        } if reference.as_str() == "ETH"
+    ));
+    assert_eq!(
+        execution
+            .partition("status:Trading")
+            .unwrap()
+            .expected_cursor(),
+        None
+    );
+}

@@ -2,9 +2,14 @@
 
 use thiserror::Error;
 
+use candela_domain::{
+    instrument::{MarketCatalog, RulesRevision},
+    market_data::MarketTimestamp,
+};
+
 use crate::{
-    MarketDiscoveryPartitionPlanExecution, MarketDiscoveryPartitionPlanExecutionError,
-    MarketDiscoveryPreparedPageRequest,
+    MarketDiscoveryBatch, MarketDiscoveryPartitionPlanExecution,
+    MarketDiscoveryPartitionPlanExecutionError, MarketDiscoveryPreparedPageRequest,
 };
 
 use super::{
@@ -66,6 +71,38 @@ impl BybitLinearInstrumentsPage {
         (!cursor.is_empty()).then_some(cursor)
     }
 
+    /// Converts every instrument in this page into canonical discovery records.
+    ///
+    /// The complete page is normalized before a batch is returned. If any instrument
+    /// cannot be mapped, no partial batch is produced and the partition cursor remains
+    /// unchanged. Apply the returned batch successfully before calling Self::record_in.
+    pub fn to_discovery_batch(
+        &self,
+        catalog: &MarketCatalog,
+        revision: RulesRevision,
+        observed_at: MarketTimestamp,
+    ) -> Result<MarketDiscoveryBatch, BybitLinearInstrumentsPageDiscoveryError> {
+        let mut discovered = Vec::with_capacity(self.instruments().len());
+
+        for (instrument_index, instrument) in self.instruments().iter().enumerate() {
+            let record = super::linear_discovery::to_discovered_instrument(
+                instrument,
+                catalog,
+                revision,
+                observed_at,
+            )
+            .map_err(|source| {
+                BybitLinearInstrumentsPageDiscoveryError::Instrument {
+                    instrument_index,
+                    source,
+                }
+            })?;
+            discovered.push(record);
+        }
+
+        Ok(MarketDiscoveryBatch::new(discovered))
+    }
+
     /// Records this validated page against the execution instance that prepared it.
     ///
     /// Replaying the page, using another execution instance, or recording it after
@@ -77,6 +114,20 @@ impl BybitLinearInstrumentsPage {
         execution.record_prepared_page(&self.request, self.next_page_cursor())?;
         Ok(())
     }
+}
+
+/// A validated Bybit Linear page could not be normalized into canonical discovery records.
+#[derive(Clone, Debug, Error, PartialEq)]
+pub enum BybitLinearInstrumentsPageDiscoveryError {
+    /// One provider instrument could not be mapped to a canonical discovery record.
+    #[error("Bybit Linear page instrument {instrument_index} could not be normalized: {source}")]
+    Instrument {
+        /// Zero-based index in the provider response page.
+        instrument_index: usize,
+        /// Underlying canonical mapping failure.
+        #[source]
+        source: super::linear_discovery::BybitLinearDiscoveryError,
+    },
 }
 
 /// A Bybit Linear response page did not satisfy its prepared request contract.

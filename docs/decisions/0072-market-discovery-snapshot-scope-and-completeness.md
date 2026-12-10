@@ -430,3 +430,21 @@ consistency verification, or exhaustive-universe proof. It validates a parsed
 page against the declared query and records traversal progress only after that
 validation succeeds. The existing instrument normalizer remains responsible
 for typed instrument fields and canonical lifecycle normalization.
+
+### Bybit Linear page-to-discovery conversion
+
+A validated Bybit Linear page can be converted into a MarketDiscoveryBatch
+using the existing explicit Bybit asset-reference bindings and canonical
+derivative identity in MarketCatalog. Conversion walks the complete provider
+page and returns a batch only when every instrument maps successfully. A
+mapping error carries the zero-based provider response index; no partial batch
+is exposed and no traversal cursor is advanced by conversion.
+
+The caller applies the returned batch through the existing atomic catalog
+application boundary. Only after successful application should it record the
+page against its prepared partition execution. This ordering means a malformed
+or unmappable instrument cannot advance traversal. Catalog application and
+cursor recording remain separate operations; callers must serialize access to
+the catalog and execution while processing a page. This layer does not combine
+independent partitions into a snapshot, establish freshness or snapshot
+consistency, or authorize absence reconciliation.

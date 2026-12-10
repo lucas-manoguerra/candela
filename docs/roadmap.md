@@ -189,3 +189,11 @@ empty cursors terminate the partition, and whitespace-only cursors are rejected.
 A validated page can advance only the plan execution instance that prepared it.
 This adds no HTTP transport, snapshot consistency proof, or lifecycle
 exhaustiveness claim; see ADR-0072.
+
+Validated Bybit Linear pages can now be converted into complete canonical
+MarketDiscoveryBatch values using the existing asset bindings and derivative
+identity catalog. Conversion is page-atomic: a mapping failure identifies the
+provider response index and returns no partial batch. The caller must apply the
+batch successfully before recording the prepared page cursor. This keeps
+canonical catalog application separate from traversal progress and does not
+finalize a market snapshot; see ADR-0072.
