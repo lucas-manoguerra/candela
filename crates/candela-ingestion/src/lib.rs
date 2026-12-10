@@ -4,10 +4,14 @@
 #![deny(missing_docs)]
 
 mod market_discovery;
+mod market_discovery_scope;
 pub mod providers;
 
 pub use market_discovery::{
     DiscoveredInstrument, DiscoveryApplyError, DiscoveryApplyOutcome, MarketDiscoveryBatch,
+};
+pub use market_discovery_scope::{
+    MarketDiscoveryCoverage, MarketDiscoveryMarketFamily, MarketDiscoveryScope,
 };
 pub use providers::binance::coinm_futures::{
     BinanceCoinmFuturesExchangeInfo, BinanceCoinmFuturesInstrument, BinanceCoinmFuturesParseError,
