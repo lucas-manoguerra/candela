@@ -93,7 +93,7 @@ This declaration is caller-supplied intent only. It is not provider evidence,
 does not prove that an endpoint returns the declared states, and does not prove
 that all relevant states or the market universe are covered. Provider-specific
 endpoint semantics and evidence provenance must be modeled separately before
-scope coverage can be established. Traversal completion and snapshot
+scope coverage can be established. Traversal completion and snapshot consistency remain independent.
 
 
 ### 2.2 Record lifecycle coverage evidence provenance
@@ -127,6 +127,22 @@ filter mapping, or an explicit exhaustiveness claim; the assessment does not
 verify those sources or upgrade their claim strength. A state appearing in an
 evidence union does not prove that every partition or the market universe is
 covered. Traversal completion and snapshot consistency remain independent.
+
+### 2.4 Record snapshot consistency evidence independently
+
+`MarketDiscoverySnapshotConsistencyEvidence` records one caller assertion about
+how a discovery traversal is expected to remain consistent. Its basis distinguishes
+an asserted provider-issued snapshot token, a documented point-in-time provider
+guarantee, and an explicit conservative confirmation policy. Provider-token
+records retain the exact opaque token and a source reference; the other bases
+retain their documentation or policy reference.
+
+This is provenance metadata, not a verification mechanism. For a token-based
+claim, the caller must establish that every relevant page used the same token
+and that the provider documents its semantics. For a documented guarantee, the
+reference must apply to the exact endpoint and scope. For a policy, the caller
+must execute and validate the referenced confirmation steps. None of these
+records implies traversal completion or full-market lifecycle coverage.
 
 ### 3. Distinguish three independent properties
 
