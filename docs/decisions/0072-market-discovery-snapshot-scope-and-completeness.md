@@ -144,6 +144,23 @@ reference must apply to the exact endpoint and scope. For a policy, the caller
 must execute and validate the referenced confirmation steps. None of these
 records implies traversal completion or full-market lifecycle coverage.
 
+### 2.5 Assemble an independent snapshot assessment report
+
+`MarketDiscoveryPartitionPlanExecution::assess_snapshot` produces a
+`MarketDiscoverySnapshotAssessment` containing the caller-declared
+`MarketDiscoveryScope`, the current required-partition traversal status, the
+existing lifecycle-coverage diagnostic, and optional snapshot-consistency
+provenance. These remain separately accessible fields; the report intentionally
+has no aggregate completeness flag or reconciliation-ready result.
+
+The caller is responsible for ensuring that the supplied scope describes the
+same exchange, market family, and query represented by the partition plan. The
+assessment does not validate provider semantics, inspect source references, or
+verify consistency-token continuity or policy execution. In particular,
+`FullMarket` remains declared intent, not proof that the provider universe was
+exhaustively queried. The report is diagnostic metadata only and cannot enable
+absence-based delisting.
+
 ### 3. Distinguish three independent properties
 
 Snapshot handling must not collapse these concepts into one complete flag:
