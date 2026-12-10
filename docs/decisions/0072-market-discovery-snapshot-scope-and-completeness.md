@@ -112,6 +112,22 @@ current provider capability matrix does not establish an exhaustive lifecycle
 universe for any reviewed endpoint, so no provider should currently make that
 strongest claim. This remains independent from traversal completion and
 snapshot consistency.
+
+### 2.3 Assess lifecycle coverage across required partitions
+
+`MarketDiscoveryPartitionPlanExecution::assess_lifecycle_coverage` compares
+an explicit caller-supplied expected lifecycle-state set with the union of
+required-partition declarations and their attached evidence records. Its report
+also identifies required partitions without declarations or provenance, and
+expected states missing from either union. Optional partitions are excluded.
+
+This is a diagnostic assessment, not a completeness verdict. Evidence remains
+caller-supplied provenance and may represent an observation, documented default,
+filter mapping, or an explicit exhaustiveness claim; the assessment does not
+verify those sources or upgrade their claim strength. A state appearing in an
+evidence union does not prove that every partition or the market universe is
+covered. Traversal completion and snapshot consistency remain independent.
+
 ### 3. Distinguish three independent properties
 
 Snapshot handling must not collapse these concepts into one complete flag:
