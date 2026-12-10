@@ -389,6 +389,22 @@ HTTP request. It performs no dispatch, response parsing, cursor advancement, or
 provider evidence capture. The eventual adapter must serialize each parameter
 once, issue the documented GET operation, validate the provider response, and
 only then record the page against its prepared request.
+### Bybit Linear lifecycle partition plan
+
+The Bybit Linear adapter now declares six required status-filter partitions in
+stable order: PreLaunch, Trading, PendingOpen, Settling, Delivering, and Closed.
+Each partition records the canonical lifecycle state already used by the Bybit
+metadata normalizer: PreLaunch and PendingOpen map to PreLaunch; Trading maps to
+Trading; Settling and Delivering map to Suspended; Closed maps to Delisted.
+
+Each declaration carries `DocumentedLifecycleFilter` provenance referencing
+the provider's instruments-info status-filter documentation. This records that
+the individual filters are documented; it does not assert that the six known
+values form an exhaustive lifecycle universe. The plan therefore describes the
+required traversal set only. It does not prove full-market scope, successful
+page traversal, consistency across partitions, or readiness for absence-based
+reconciliation. A future provider contract review must establish exhaustiveness
+before upgrading the evidence basis.
 
 Provider contract references (reviewed 2026-12-10):
 - https://bybit-exchange.github.io/docs/v5/market/instrument
