@@ -4,6 +4,7 @@
 #![deny(missing_docs)]
 
 mod market_discovery;
+mod market_discovery_lifecycle_coverage;
 mod market_discovery_partition;
 mod market_discovery_partition_execution;
 mod market_discovery_partition_plan;
@@ -13,6 +14,9 @@ pub mod providers;
 
 pub use market_discovery::{
     DiscoveredInstrument, DiscoveryApplyError, DiscoveryApplyOutcome, MarketDiscoveryBatch,
+};
+pub use market_discovery_lifecycle_coverage::{
+    MarketDiscoveryLifecycleCoverage, MarketDiscoveryLifecycleCoverageError,
 };
 pub use market_discovery_partition::{MarketDiscoveryPartition, MarketDiscoveryPartitionError};
 pub use market_discovery_partition_plan::{
