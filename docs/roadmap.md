@@ -174,3 +174,10 @@ uses the documented maximum page size (1000), carries the prepared cursor
 unchanged, and rejects filters that could widen the request beyond Linear
 contracts. It does not perform HTTP I/O or establish lifecycle exhaustiveness;
 see ADR-0072 and the Bybit V5 instruments-info documentation.
+
+Bybit Linear now has a provider-specific lifecycle partition plan containing
+six required status filters. Each filter is mapped to the existing canonical
+TradingStatus and carries documented-filter provenance, without claiming that
+the listed statuses are an exhaustive lifecycle universe. Traversal of this
+plan alone does not establish full-market coverage or reconciliation readiness;
+see ADR-0072.
