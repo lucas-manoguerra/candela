@@ -360,3 +360,36 @@ reserve execution state, prevent concurrent duplicate dispatch, validate the
 query descriptor against the partition, or establish that a provider request or
 response actually occurred. Cursor validation continues to reject replay after
 a successful transition.
+
+### First concrete provider query contract: Bybit Linear instruments-info
+
+The first provider-specific page-query builder targets Bybit V5
+GET /v5/market/instruments-info with category=linear. It requires an
+explicit status partition and fixes limit=1000, the documented maximum.
+The opaque prepared cursor is carried unchanged into the query parameters; URL
+encoding remains the responsibility of a future HTTP transport adapter.
+
+An explicit status filter is mandatory because Bybit documents that the default
+Linear/Inverse response returns only Trading and PendingOpen instruments.
+The builder recognizes PreLaunch, Trading, PendingOpen, Settling, Delivering,
+and Closed as provider filter values. This is a provider-level status
+vocabulary; the existing normalization maps multiple provider statuses to one
+canonical lifecycle state. No exhaustive lifecycle coverage declaration is
+inferred from the builder or from one successful page.
+
+The baseCoin filter is deliberately rejected: Bybit documents that a baseCoin
+query for Linear/Inverse can return USDT, USDC, and Inverse contract symbols
+together, which is not a safe Linear-only scope. The builder also rejects any
+undeclared parameter, a mismatched operation/exchange/market family, a
+non-filtered query declaration, and a partition ID inconsistent with the
+explicit status value.
+
+This type is a validated provider-specific query model, not a serialized URL or
+HTTP request. It performs no dispatch, response parsing, cursor advancement, or
+provider evidence capture. The eventual adapter must serialize each parameter
+once, issue the documented GET operation, validate the provider response, and
+only then record the page against its prepared request.
+
+Provider contract references (reviewed 2026-12-10):
+- https://bybit-exchange.github.io/docs/v5/market/instrument
+- https://bybit-exchange.github.io/docs/v5/changelog

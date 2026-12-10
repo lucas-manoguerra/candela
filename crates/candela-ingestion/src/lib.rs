@@ -149,3 +149,9 @@ pub use providers::lbank::linear_discovery::{
 pub use providers::bingx::coinm_discovery::{
     BingxCoinmDiscoveryError, to_discovered_instrument as bingx_coinm_to_discovered_instrument,
 };
+
+pub use providers::bybit::linear_query::{
+    BYBIT_INSTRUMENTS_INFO_MAX_LIMIT, BYBIT_INSTRUMENTS_INFO_PATH,
+    BYBIT_LINEAR_INSTRUMENTS_OPERATION_ID, BybitLinearInstrumentStatus,
+    BybitLinearInstrumentsPageQuery, BybitLinearInstrumentsPageQueryError,
+};
