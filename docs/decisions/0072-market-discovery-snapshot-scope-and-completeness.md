@@ -307,3 +307,16 @@ parameter values and must never place credentials, signatures, or secrets in
 this metadata. `FullMarket` remains an intent declaration only. Effective query
 scope must be correlated with the actual request and provider evidence before
 it can contribute to any future reconciliation gate.
+
+### Provider operation query descriptors
+
+`MarketDiscoveryQueryDescriptor` binds the declared effective query scope to a
+stable, opaque provider-operation identifier. The identifier is a semantic key
+owned by the adapter, not a URL or endpoint path, and must not contain secrets.
+This allows prepared query intent to identify which provider operation it
+belongs to without coupling the shared contract to provider wire formats.
+
+A descriptor is not an executed-request record: it does not prove that an
+adapter built or sent a request, that the request matched the declared scope,
+or that the provider accepted it. Actual request construction and observation
+must be modeled separately when provider transports are introduced.

@@ -144,3 +144,8 @@ Market discovery partitions can now carry `MarketDiscoveryLifecycleCoverageEvide
 Snapshot consistency is represented independently through `MarketDiscoverySnapshotConsistencyEvidence`, which distinguishes provider-issued snapshot tokens, documented point-in-time guarantees, and explicit conservative confirmation policies. These records preserve provenance but do not verify token continuity, policy execution, traversal completion, or lifecycle coverage. See [ADR-0072](decisions/0072-market-discovery-snapshot-scope-and-completeness.md).
 
 The ingestion query contract now also includes `MarketDiscoveryEffectiveQueryScope`, which records caller-declared non-secret provider query parameters in deterministic order alongside the normalized scope. This is query-intent metadata only: it does not capture or verify the actual request, establish exhaustive provider coverage, or authorize reconciliation. Provider adapters must canonicalize values and exclude secrets. See ADR-0072.
+
+Market discovery query intent now has a `MarketDiscoveryQueryDescriptor` that
+associates a stable provider-operation identifier with its declared effective
+query scope. It is a prepared semantic descriptor only, not evidence of an
+actual request or provider response. See ADR-0072.
