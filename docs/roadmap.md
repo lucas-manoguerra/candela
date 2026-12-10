@@ -156,8 +156,8 @@ operation descriptor to the partition and exact expected cursor without
 mutating or reserving execution state; it is not evidence of a dispatched
 request. See ADR-0072.
 
-Prepared market discovery page requests can now advance only the partition execution
-that created them, using the exact still-current cursor. The plan-level API routes a
-prepared request to its declared partition. Adapters remain responsible for calling
+Prepared market discovery page requests can now advance a matching partition
+execution only when the prepared partition identifier and exact cursor remain
+current. The plan-level API routes a prepared request by its declared partition. Adapters remain responsible for calling
 this transition only after receiving and validating the provider response; no transport
 or response-payload validation is implemented by the ingestion contract. See ADR-0072.
