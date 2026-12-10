@@ -347,3 +347,16 @@ The adapter must call this transition only after receiving and validating the
 provider response. The ingestion contract performs no I/O and does not validate
 response payloads; the caller-supplied continuation cursor remains an input to
 the state transition, not independently verified provider evidence.
+
+### Prepared request execution identity
+
+A prepared page request carries a private identity token shared with the exact
+partition execution that created it. Recording validates this token in addition
+to the partition identifier and current cursor, preventing an otherwise
+identical request from advancing an independent execution. Cloning a partition
+execution creates a fresh identity; cloning a prepared request retains its
+origin identity. This is an in-process state-binding guarantee only: it does not
+reserve execution state, prevent concurrent duplicate dispatch, validate the
+query descriptor against the partition, or establish that a provider request or
+response actually occurred. Cursor validation continues to reject replay after
+a successful transition.

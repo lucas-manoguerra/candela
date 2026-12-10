@@ -1,6 +1,6 @@
 //! Per-partition execution state and opaque cursor-chain validation.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 use crate::MarketDiscoveryPartition;
 
@@ -20,13 +20,28 @@ pub enum MarketDiscoveryPartitionExecutionStatus {
 /// The expected cursor is the exact opaque token the caller must use for the next
 /// request. `None` represents the first request or an explicitly terminated chain;
 /// an empty string is never treated as a terminal marker. A failed execution is
-/// terminal; retrying requires a new execution value.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// terminal; retrying requires a new execution value. Cloning this value forks
+/// its cursor state into an independent execution lineage, so prepared requests
+/// created before the clone cannot advance the clone.
+#[derive(Debug, Eq, PartialEq)]
 pub struct MarketDiscoveryPartitionExecution {
     partition: MarketDiscoveryPartition,
+    pub(crate) identity: Arc<()>,
     expected_cursor: Option<String>,
     seen_cursors: BTreeSet<String>,
     status: MarketDiscoveryPartitionExecutionStatus,
+}
+
+impl Clone for MarketDiscoveryPartitionExecution {
+    fn clone(&self) -> Self {
+        Self {
+            partition: self.partition.clone(),
+            identity: Arc::new(()),
+            expected_cursor: self.expected_cursor.clone(),
+            seen_cursors: self.seen_cursors.clone(),
+            status: self.status,
+        }
+    }
 }
 
 impl MarketDiscoveryPartitionExecution {
@@ -34,6 +49,7 @@ impl MarketDiscoveryPartitionExecution {
     pub fn new(partition: MarketDiscoveryPartition) -> Self {
         Self {
             partition,
+            identity: Arc::new(()),
             expected_cursor: None,
             seen_cursors: BTreeSet::new(),
             status: MarketDiscoveryPartitionExecutionStatus::Pending,

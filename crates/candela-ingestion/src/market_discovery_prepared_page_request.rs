@@ -1,5 +1,7 @@
 //! Typed preparation of one market discovery page query.
 
+use std::sync::Arc;
+
 use crate::{
     MarketDiscoveryPartitionExecution, MarketDiscoveryPartitionExecutionError,
     MarketDiscoveryPartitionExecutionStatus, MarketDiscoveryQueryDescriptor,
@@ -10,16 +12,29 @@ use crate::{
 /// This value binds the provider operation and declared scope to the exact
 /// partition and cursor expected by the current traversal state. It is an
 /// immutable preparation snapshot only: it does not reserve the partition,
-/// prove that a request was built or sent, or record a provider response.
+/// prove that a request was built or sent, or record a provider response. Its
+/// private execution identity prevents it from advancing an independent or
+/// cloned partition execution; cloning the request retains that identity.
 /// Callers remain responsible for ensuring the descriptor is compatible with
 /// the selected partition and for reporting the response through
-/// `MarketDiscoveryPartitionExecution::record_page`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// `MarketDiscoveryPartitionExecution::record_prepared_page`.
+#[derive(Clone, Debug)]
 pub struct MarketDiscoveryPreparedPageRequest {
     descriptor: MarketDiscoveryQueryDescriptor,
     partition_id: String,
     requested_cursor: Option<String>,
+    execution_identity: Arc<()>,
 }
+
+impl PartialEq for MarketDiscoveryPreparedPageRequest {
+    fn eq(&self, other: &Self) -> bool {
+        self.descriptor == other.descriptor
+            && self.partition_id == other.partition_id
+            && self.requested_cursor == other.requested_cursor
+    }
+}
+
+impl Eq for MarketDiscoveryPreparedPageRequest {}
 
 impl MarketDiscoveryPreparedPageRequest {
     /// Returns the provider operation and declared effective query scope.
@@ -58,6 +73,7 @@ impl MarketDiscoveryPartitionExecution {
             descriptor,
             partition_id: self.partition().id().to_owned(),
             requested_cursor: self.expected_cursor().map(str::to_owned),
+            execution_identity: Arc::clone(&self.identity),
         })
     }
 
@@ -79,6 +95,10 @@ impl MarketDiscoveryPartitionExecution {
             });
         }
 
+        if !Arc::ptr_eq(&request.execution_identity, &self.identity) {
+            return Err(MarketDiscoveryPreparedPageRequestError::ExecutionMismatch);
+        }
+
         self.record_page(request.requested_cursor(), next_cursor)?;
         Ok(())
     }
@@ -90,6 +110,9 @@ pub enum MarketDiscoveryPreparedPageRequestError {
     /// The partition execution has already completed or failed.
     #[error("cannot prepare a market discovery page request for a terminal partition: {0:?}")]
     PartitionNotPending(MarketDiscoveryPartitionExecutionStatus),
+    /// The prepared request was created by a different execution instance.
+    #[error("prepared market discovery request belongs to another execution instance")]
+    ExecutionMismatch,
     /// The prepared request identifies a different partition.
     #[error("prepared market discovery request belongs to partition {actual}, not {expected}")]
     PartitionMismatch {
@@ -194,6 +217,36 @@ mod tests {
             execution.status(),
             MarketDiscoveryPartitionExecutionStatus::Pending
         );
+    }
+
+    #[test]
+    fn rejects_a_prepared_request_from_an_independent_matching_execution() {
+        let original = execution();
+        let mut independent = execution();
+        let request = original.prepare_page_request(descriptor()).unwrap();
+
+        assert_eq!(
+            independent.record_prepared_page(&request, Some("cursor-a")),
+            Err(MarketDiscoveryPreparedPageRequestError::ExecutionMismatch)
+        );
+        assert_eq!(independent.expected_cursor(), None);
+        assert_eq!(
+            independent.status(),
+            MarketDiscoveryPartitionExecutionStatus::Pending
+        );
+    }
+
+    #[test]
+    fn cloning_an_execution_creates_a_distinct_request_identity() {
+        let original = execution();
+        let request = original.prepare_page_request(descriptor()).unwrap();
+        let mut cloned = original.clone();
+
+        assert_eq!(
+            cloned.record_prepared_page(&request, None),
+            Err(MarketDiscoveryPreparedPageRequestError::ExecutionMismatch)
+        );
+        assert_eq!(cloned.expected_cursor(), None);
     }
 
     #[test]

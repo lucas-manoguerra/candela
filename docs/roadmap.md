@@ -161,3 +161,9 @@ execution only when the prepared partition identifier and exact cursor remain
 current. The plan-level API routes a prepared request by its declared partition. Adapters remain responsible for calling
 this transition only after receiving and validating the provider response; no transport
 or response-payload validation is implemented by the ingestion contract. See ADR-0072.
+
+Prepared page requests are now bound to the partition execution instance that
+created them. Independent executions and cloned execution states receive fresh
+identity tokens, while cloned request values retain their origin token. This
+prevents cross-execution state advancement without claiming exclusive dispatch,
+provider I/O, or response validation. See ADR-0072.
