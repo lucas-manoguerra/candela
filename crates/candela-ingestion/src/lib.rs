@@ -12,6 +12,7 @@ mod market_discovery_partition;
 mod market_discovery_partition_execution;
 mod market_discovery_partition_plan;
 mod market_discovery_partition_plan_execution;
+mod market_discovery_query_descriptor;
 mod market_discovery_scope;
 mod market_discovery_snapshot_assessment;
 mod market_discovery_snapshot_consistency;
@@ -39,6 +40,9 @@ pub use market_discovery_partition_plan::{
 pub use market_discovery_partition_plan_execution::{
     MarketDiscoveryPartitionPlanExecution, MarketDiscoveryPartitionPlanExecutionError,
     MarketDiscoveryPartitionPlanExecutionStatus,
+};
+pub use market_discovery_query_descriptor::{
+    MarketDiscoveryQueryDescriptor, MarketDiscoveryQueryDescriptorError,
 };
 
 pub use market_discovery_partition_execution::{
