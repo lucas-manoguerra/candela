@@ -332,3 +332,18 @@ compatibility remains the adapter caller's responsibility. This value is not
 proof of request construction, dispatch, or provider response; successful page
 responses still advance traversal only through the existing cursor-validation
 API. See ADR-0072.
+
+### Recording pages against prepared requests
+
+`MarketDiscoveryPartitionExecution::record_prepared_page` advances a partition
+only when the prepared request names that exact partition and carries the
+cursor currently expected by the execution. The plan-level equivalent selects
+the partition by the request's opaque partition identifier. This prevents
+recording a page against a different declared partition or replaying a stale
+prepared cursor. Descriptor compatibility remains the adapter caller's
+responsibility.
+
+The adapter must call this transition only after receiving and validating the
+provider response. The ingestion contract performs no I/O and does not validate
+response payloads; the caller-supplied continuation cursor remains an input to
+the state transition, not independently verified provider evidence.

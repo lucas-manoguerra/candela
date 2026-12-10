@@ -1,8 +1,8 @@
 //! Typed preparation of one market discovery page query.
 
 use crate::{
-    MarketDiscoveryPartitionExecution, MarketDiscoveryPartitionExecutionStatus,
-    MarketDiscoveryQueryDescriptor,
+    MarketDiscoveryPartitionExecution, MarketDiscoveryPartitionExecutionError,
+    MarketDiscoveryPartitionExecutionStatus, MarketDiscoveryQueryDescriptor,
 };
 
 /// A page query prepared from a pending partition execution.
@@ -60,14 +60,47 @@ impl MarketDiscoveryPartitionExecution {
             requested_cursor: self.expected_cursor().map(str::to_owned),
         })
     }
+
+    /// Records a successfully validated page against its partition and prepared cursor.
+    ///
+    /// Call this only after the provider response has been received and validated by
+    /// the adapter. The request must identify this partition and still match its
+    /// currently expected cursor. Descriptor compatibility remains the caller's
+    /// responsibility. This method performs no I/O or payload validation.
+    pub fn record_prepared_page(
+        &mut self,
+        request: &MarketDiscoveryPreparedPageRequest,
+        next_cursor: Option<&str>,
+    ) -> Result<(), MarketDiscoveryPreparedPageRequestError> {
+        if request.partition_id() != self.partition().id() {
+            return Err(MarketDiscoveryPreparedPageRequestError::PartitionMismatch {
+                expected: self.partition().id().to_owned(),
+                actual: request.partition_id().to_owned(),
+            });
+        }
+
+        self.record_page(request.requested_cursor(), next_cursor)?;
+        Ok(())
+    }
 }
 
-/// Why a page request could not be prepared from a partition execution.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+/// Invalid operation involving a prepared page request.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum MarketDiscoveryPreparedPageRequestError {
     /// The partition execution has already completed or failed.
     #[error("cannot prepare a market discovery page request for a terminal partition: {0:?}")]
     PartitionNotPending(MarketDiscoveryPartitionExecutionStatus),
+    /// The prepared request identifies a different partition.
+    #[error("prepared market discovery request belongs to partition {actual}, not {expected}")]
+    PartitionMismatch {
+        /// Partition identifier owned by this execution.
+        expected: String,
+        /// Partition identifier embedded in the prepared request.
+        actual: String,
+    },
+    /// The prepared request could not advance this partition's cursor chain.
+    #[error(transparent)]
+    PartitionExecution(#[from] MarketDiscoveryPartitionExecutionError),
 }
 
 #[cfg(test)]
@@ -120,6 +153,47 @@ mod tests {
         assert_eq!(request.partition_id(), "status:Trading");
         assert_eq!(request.requested_cursor(), Some(" cursor/a "));
         assert_eq!(execution.expected_cursor(), Some(" cursor/a "));
+    }
+
+    #[test]
+    fn records_a_page_only_for_its_prepared_partition_and_expected_cursor() {
+        let mut execution = execution();
+        let request = execution.prepare_page_request(descriptor()).unwrap();
+
+        execution
+            .record_prepared_page(&request, Some("cursor-a"))
+            .unwrap();
+        assert_eq!(execution.expected_cursor(), Some("cursor-a"));
+
+        assert!(matches!(
+            execution.record_prepared_page(&request, None),
+            Err(MarketDiscoveryPreparedPageRequestError::PartitionExecution(
+                MarketDiscoveryPartitionExecutionError::UnexpectedRequestCursor { .. }
+            ))
+        ));
+        assert_eq!(execution.expected_cursor(), Some("cursor-a"));
+    }
+
+    #[test]
+    fn rejects_a_prepared_request_from_another_partition_without_mutation() {
+        let mut execution = execution();
+        let other = MarketDiscoveryPartitionExecution::new(
+            MarketDiscoveryPartition::new("status:PreLaunch", true).unwrap(),
+        );
+        let request = other.prepare_page_request(descriptor()).unwrap();
+
+        assert_eq!(
+            execution.record_prepared_page(&request, None),
+            Err(MarketDiscoveryPreparedPageRequestError::PartitionMismatch {
+                expected: "status:Trading".to_owned(),
+                actual: "status:PreLaunch".to_owned(),
+            })
+        );
+        assert_eq!(execution.expected_cursor(), None);
+        assert_eq!(
+            execution.status(),
+            MarketDiscoveryPartitionExecutionStatus::Pending
+        );
     }
 
     #[test]
