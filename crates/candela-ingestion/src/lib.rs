@@ -156,7 +156,8 @@ pub use providers::bybit::linear_partition_plan::{
 };
 
 pub use providers::bybit::linear_page::{
-    BybitLinearInstrumentsPage, BybitLinearInstrumentsPageError,
+    BybitLinearInstrumentsPage, BybitLinearInstrumentsPageDiscoveryError,
+    BybitLinearInstrumentsPageError,
 };
 
 pub use providers::bybit::linear_query::{
