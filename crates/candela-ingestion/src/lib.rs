@@ -155,6 +155,10 @@ pub use providers::bybit::linear_partition_plan::{
     partition_plan as bybit_linear_partition_plan,
 };
 
+pub use providers::bybit::linear_page::{
+    BybitLinearInstrumentsPage, BybitLinearInstrumentsPageError,
+};
+
 pub use providers::bybit::linear_query::{
     BYBIT_INSTRUMENTS_INFO_MAX_LIMIT, BYBIT_INSTRUMENTS_INFO_PATH,
     BYBIT_LINEAR_INSTRUMENTS_OPERATION_ID, BybitLinearInstrumentStatus,

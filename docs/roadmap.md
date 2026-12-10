@@ -181,3 +181,11 @@ TradingStatus and carries documented-filter provenance, without claiming that
 the listed statuses are an exhaustive lifecycle universe. Traversal of this
 plan alone does not establish full-market coverage or reconciliation readiness;
 see ADR-0072.
+
+Bybit Linear discovery now validates each parsed instruments-info response page
+against its prepared lifecycle query. Returned instruments must match the
+requested status filter; non-empty pagination cursors are preserved exactly,
+empty cursors terminate the partition, and whitespace-only cursors are rejected.
+A validated page can advance only the plan execution instance that prepared it.
+This adds no HTTP transport, snapshot consistency proof, or lifecycle
+exhaustiveness claim; see ADR-0072.
