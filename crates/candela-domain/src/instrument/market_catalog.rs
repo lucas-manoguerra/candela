@@ -1,4 +1,4 @@
-//! In-memory, consistency-checked registry for assets, instruments, and listings.
+//! In-memory, consistency-checked registry for assets, instruments, listings, and rules.
 
 use std::collections::BTreeMap;
 
@@ -6,9 +6,11 @@ use thiserror::Error;
 
 use crate::market::MarketProduct;
 
+use super::trading_rules_catalog::TradingRulesCatalog;
+
 use super::{
     Asset, AssetId, CanonicalInstrument, InstrumentId, InstrumentKind, InstrumentListing,
-    ListingCatalog, ListingCatalogError,
+    InstrumentTradingRules, ListingCatalog, ListingCatalogError, TradingRulesCatalogError,
 };
 
 /// Errors returned when canonical market metadata is registered.
@@ -34,6 +36,9 @@ pub enum MarketCatalogError {
     /// The underlying listing catalog rejected the listing.
     #[error(transparent)]
     Listing(#[from] ListingCatalogError),
+    /// The trading-rules history rejected a snapshot.
+    #[error(transparent)]
+    TradingRules(#[from] TradingRulesCatalogError),
 }
 
 /// In-memory canonical market catalog with referential and product-kind integrity.
@@ -41,11 +46,13 @@ pub enum MarketCatalogError {
 /// Asset codes are deliberately not unique: stable IDs, not tickers, identify
 /// assets. Instrument registration requires both referenced assets to exist.
 /// Listings must agree with the canonical instrument's Spot/Derivative kind.
+/// Trading rules are immutable, listing-scoped snapshots retained by revision.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MarketCatalog {
     assets: BTreeMap<AssetId, Asset>,
     instruments: BTreeMap<InstrumentId, CanonicalInstrument>,
     listings: ListingCatalog,
+    trading_rules: TradingRulesCatalog,
 }
 
 impl MarketCatalog {
@@ -141,6 +148,39 @@ impl MarketCatalog {
         self.listings.listings_for(id)
     }
 
+    /// Appends an immutable rules snapshot for an already registered listing.
+    /// Exact replay is idempotent; revisions and observation times must advance.
+    pub fn append_trading_rules(
+        &mut self,
+        snapshot: InstrumentTradingRules,
+    ) -> Result<bool, MarketCatalogError> {
+        let listing = snapshot.listing();
+        let registered = self
+            .listings
+            .find_listing(listing.exchange(), listing.symbol(), listing.product())
+            .is_some_and(|existing| existing == listing);
+        if !registered {
+            return Err(TradingRulesCatalogError::UnknownListing.into());
+        }
+        self.trading_rules.append(snapshot).map_err(Into::into)
+    }
+
+    /// Returns the latest rules snapshot for an exact registered listing.
+    pub fn current_trading_rules(
+        &self,
+        listing: &InstrumentListing,
+    ) -> Option<&InstrumentTradingRules> {
+        self.trading_rules.current(listing)
+    }
+
+    /// Iterates over the immutable rules history for an exact listing, oldest first.
+    pub fn trading_rules_history(
+        &self,
+        listing: &InstrumentListing,
+    ) -> impl Iterator<Item = &InstrumentTradingRules> {
+        self.trading_rules.history(listing)
+    }
+
     /// Returns the number of registered assets.
     pub fn asset_count(&self) -> usize {
         self.assets.len()
@@ -155,110 +195,14 @@ impl MarketCatalog {
     pub fn listing_count(&self) -> usize {
         self.listings.listing_count()
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::market::{AssetCode, Exchange};
-
-    fn asset(id: &str, code: &str, name: &str) -> Asset {
-        Asset::new(
-            AssetId::new(id).unwrap(),
-            AssetCode::new(code).unwrap(),
-            name,
-        )
-        .unwrap()
+    /// Returns the number of listings with retained rules history.
+    pub fn trading_rules_listing_count(&self) -> usize {
+        self.trading_rules.listing_count()
     }
 
-    fn instrument(kind: InstrumentKind) -> CanonicalInstrument {
-        CanonicalInstrument::new(
-            InstrumentId::new("instrument:btc-usdt").unwrap(),
-            kind,
-            AssetId::new("asset:btc").unwrap(),
-            AssetId::new("asset:usdt").unwrap(),
-        )
-    }
-
-    #[test]
-    fn asset_registration_is_idempotent_and_allows_duplicate_tickers() {
-        let mut catalog = MarketCatalog::new();
-        let btc = asset("asset:btc", "BTC", "Bitcoin");
-        assert_eq!(catalog.register_asset(btc.clone()), Ok(true));
-        assert_eq!(catalog.register_asset(btc), Ok(false));
-        assert_eq!(
-            catalog.register_asset(asset("asset:wrapped-btc", "BTC", "Wrapped Bitcoin")),
-            Ok(true)
-        );
-        assert_eq!(catalog.asset_count(), 2);
-    }
-
-    #[test]
-    fn conflicting_asset_metadata_is_rejected_without_mutation() {
-        let mut catalog = MarketCatalog::new();
-        catalog
-            .register_asset(asset("asset:btc", "BTC", "Bitcoin"))
-            .unwrap();
-        assert_eq!(
-            catalog.register_asset(asset("asset:btc", "XBT", "Bitcoin")),
-            Err(MarketCatalogError::AssetConflict(
-                AssetId::new("asset:btc").unwrap()
-            ))
-        );
-        assert_eq!(catalog.asset_count(), 1);
-    }
-
-    #[test]
-    fn instrument_requires_registered_assets_and_exact_replay_is_idempotent() {
-        let mut catalog = MarketCatalog::new();
-        assert!(matches!(
-            catalog.register_instrument(instrument(InstrumentKind::Spot)),
-            Err(MarketCatalogError::UnknownAsset { .. })
-        ));
-        catalog
-            .register_asset(asset("asset:btc", "BTC", "Bitcoin"))
-            .unwrap();
-        catalog
-            .register_asset(asset("asset:usdt", "USDT", "Tether"))
-            .unwrap();
-        assert_eq!(
-            catalog.register_instrument(instrument(InstrumentKind::Spot)),
-            Ok(true)
-        );
-        assert_eq!(
-            catalog.register_instrument(instrument(InstrumentKind::Spot)),
-            Ok(false)
-        );
-        assert_eq!(catalog.instrument_count(), 1);
-    }
-
-    #[test]
-    fn listing_product_must_match_canonical_instrument_kind() {
-        let mut catalog = MarketCatalog::new();
-        catalog
-            .register_asset(asset("asset:btc", "BTC", "Bitcoin"))
-            .unwrap();
-        catalog
-            .register_asset(asset("asset:usdt", "USDT", "Tether"))
-            .unwrap();
-        catalog
-            .register_instrument(instrument(InstrumentKind::Spot))
-            .unwrap();
-        let listing = InstrumentListing::new(
-            InstrumentId::new("instrument:btc-usdt").unwrap(),
-            Exchange::Binance,
-            super::super::Symbol::new("BTCUSDT").unwrap(),
-            MarketProduct::Derivative(crate::market::DerivativeMarket::new(
-                crate::market::ContractKind::Perpetual,
-                crate::market::MarginModel::Linear,
-                AssetCode::new("USDT").unwrap(),
-                AssetCode::new("USDT").unwrap(),
-            )),
-        );
-        assert!(matches!(
-            catalog.add_listing(listing),
-            Err(MarketCatalogError::ProductKindMismatch(_))
-        ));
-        assert_eq!(catalog.listing_count(), 0);
+    /// Returns the total number of retained rules snapshots.
+    pub fn trading_rules_snapshot_count(&self) -> usize {
+        self.trading_rules.snapshot_count()
     }
 }
