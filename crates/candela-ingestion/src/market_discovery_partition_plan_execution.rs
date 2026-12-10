@@ -332,6 +332,56 @@ mod tests {
     }
 
     #[test]
+    fn rejects_prepared_request_from_an_independent_plan_execution() {
+        use crate::{
+            MarketDiscoveryCoverage, MarketDiscoveryEffectiveQueryScope,
+            MarketDiscoveryMarketFamily, MarketDiscoveryQueryDescriptor,
+            MarketDiscoveryQueryParameter, MarketDiscoveryScope,
+        };
+        use candela_domain::market::Exchange;
+
+        let original = execution();
+        let mut independent = execution();
+        let scope = MarketDiscoveryScope::new(
+            Exchange::Bybit,
+            MarketDiscoveryMarketFamily::LinearDerivatives,
+            MarketDiscoveryCoverage::FullMarket,
+        );
+        let effective = MarketDiscoveryEffectiveQueryScope::new(
+            scope,
+            [MarketDiscoveryQueryParameter::new("category", "linear").unwrap()],
+        )
+        .unwrap();
+        let descriptor =
+            MarketDiscoveryQueryDescriptor::new("bybit:v5:instruments", effective).unwrap();
+        let request = original
+            .partition("required:trading")
+            .unwrap()
+            .prepare_page_request(descriptor)
+            .unwrap();
+
+        assert_eq!(
+            independent.record_prepared_page(&request, None),
+            Err(
+                MarketDiscoveryPartitionPlanExecutionError::PreparedPageRequest(
+                    MarketDiscoveryPreparedPageRequestError::ExecutionMismatch
+                )
+            )
+        );
+        assert_eq!(
+            independent
+                .partition("required:trading")
+                .unwrap()
+                .expected_cursor(),
+            None
+        );
+        assert_eq!(
+            independent.status(),
+            MarketDiscoveryPartitionPlanExecutionStatus::Pending
+        );
+    }
+
+    #[test]
     fn no_required_partitions_never_claims_completion() {
         let plan = MarketDiscoveryPartitionPlan::new([
             partition("optional:one", false),
