@@ -341,6 +341,11 @@ impl MarketCatalog {
         self.listings.find_listing(exchange, symbol, product)
     }
 
+    /// Iterates over all registered exchange listings in deterministic key order.
+    pub fn listings(&self) -> impl Iterator<Item = &InstrumentListing> {
+        self.listings.listings()
+    }
+
     /// Iterates over listings associated with a canonical instrument.
     pub fn listings_for(&self, id: &InstrumentId) -> impl Iterator<Item = &InstrumentListing> {
         self.listings.listings_for(id)
