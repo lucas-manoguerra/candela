@@ -63,3 +63,6 @@ BingX's public API references above are maintained in the BingX-API GitHub organ
 ## Relationship to ADR-0072
 
 This matrix is the research baseline for the capability-matrix and typed-snapshot work required by [ADR-0072](../decisions/0072-market-discovery-snapshot-scope-and-completeness.md). It does not change runtime behavior, enable delisting reconciliation, or declare any provider complete. Provider transport orchestration remains a separate future concern.
+
+
+A runtime `MarketDiscoveryLifecycleCoverage` value is only a caller-declared set of normalized states attached to a query partition. It is not evidence that the provider endpoint includes those states; provider endpoint semantics and evidence provenance must be established separately. Unknown or undocumented coverage must fail closed.

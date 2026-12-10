@@ -1,5 +1,7 @@
 //! Provider-neutral identity and requirement metadata for discovery query partitions.
 
+use crate::MarketDiscoveryLifecycleCoverage;
+
 /// One explicitly declared query partition within a market discovery scope.
 ///
 /// The identifier is an opaque, caller-defined stable key for a provider-specific
@@ -12,6 +14,7 @@
 pub struct MarketDiscoveryPartition {
     id: String,
     required: bool,
+    lifecycle_coverage: Option<MarketDiscoveryLifecycleCoverage>,
 }
 
 impl MarketDiscoveryPartition {
@@ -27,7 +30,20 @@ impl MarketDiscoveryPartition {
             return Err(MarketDiscoveryPartitionError::EmptyId);
         }
 
-        Ok(Self { id, required })
+        Ok(Self {
+            id,
+            required,
+            lifecycle_coverage: None,
+        })
+    }
+
+    /// Declares the normalized lifecycle states this partition is intended to cover.
+    ///
+    /// This is caller-supplied intent, not verified provider evidence. An absent
+    /// declaration means lifecycle coverage is unspecified.
+    pub fn with_lifecycle_coverage(mut self, coverage: MarketDiscoveryLifecycleCoverage) -> Self {
+        self.lifecycle_coverage = Some(coverage);
+        self
     }
 
     /// Returns the exact caller-defined partition identifier.
@@ -38,6 +54,11 @@ impl MarketDiscoveryPartition {
     /// Returns whether this partition is required for traversal completion.
     pub const fn is_required(&self) -> bool {
         self.required
+    }
+
+    /// Returns the optional declared lifecycle-state coverage for this partition.
+    pub fn lifecycle_coverage(&self) -> Option<&MarketDiscoveryLifecycleCoverage> {
+        self.lifecycle_coverage.as_ref()
     }
 }
 
@@ -52,6 +73,7 @@ pub enum MarketDiscoveryPartitionError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use candela_domain::instrument::TradingStatus;
 
     #[test]
     fn preserves_opaque_identifier_and_required_flag() {
@@ -59,6 +81,7 @@ mod tests {
 
         assert_eq!(partition.id(), "status:PreLaunch");
         assert!(partition.is_required());
+        assert!(partition.lifecycle_coverage().is_none());
     }
 
     #[test]
@@ -86,5 +109,21 @@ mod tests {
         let partition = MarketDiscoveryPartition::new(" status:Trading ", true).unwrap();
 
         assert_eq!(partition.id(), " status:Trading ");
+    }
+
+    #[test]
+    fn attaches_lifecycle_coverage_without_changing_partition_identity() {
+        let coverage = MarketDiscoveryLifecycleCoverage::new([
+            TradingStatus::PreLaunch,
+            TradingStatus::Trading,
+        ])
+        .unwrap();
+        let partition = MarketDiscoveryPartition::new("bybit:linear:default", true)
+            .unwrap()
+            .with_lifecycle_coverage(coverage.clone());
+
+        assert_eq!(partition.id(), "bybit:linear:default");
+        assert!(partition.is_required());
+        assert_eq!(partition.lifecycle_coverage(), Some(&coverage));
     }
 }

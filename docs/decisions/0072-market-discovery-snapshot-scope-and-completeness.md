@@ -81,6 +81,20 @@ Unknown partition identifiers and invalid cursor transitions are rejected.
 This aggregate still says nothing about lifecycle-state coverage, full-market
 scope, or snapshot consistency.
 
+### 2.1 Declare normalized lifecycle coverage per partition
+
+`MarketDiscoveryLifecycleCoverage` allows a partition to declare the normalized
+lifecycle states it is intended to query. The declaration is non-empty, rejects
+duplicates, and excludes `TradingStatus::Unknown`: an unknown normalized
+observation is not a queryable lifecycle state. A partition without this value
+has unspecified lifecycle coverage.
+
+This declaration is caller-supplied intent only. It is not provider evidence,
+does not prove that an endpoint returns the declared states, and does not prove
+that all relevant states or the market universe are covered. Provider-specific
+endpoint semantics and evidence provenance must be modeled separately before
+scope coverage can be established. Traversal completion and snapshot
+consistency remain independent.
 ### 3. Distinguish three independent properties
 
 Snapshot handling must not collapse these concepts into one complete flag:
