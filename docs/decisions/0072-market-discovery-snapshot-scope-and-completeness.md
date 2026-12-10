@@ -1,0 +1,129 @@
+# ADR-0072: Market Discovery Snapshot Scope and Completeness
+
+- **Status:** Accepted
+- **Date:** 2026-12-09
+
+## Context
+
+The candela-ingestion crate currently normalizes individual provider instruments
+into DiscoveredInstrument records and applies finite MarketDiscoveryBatch values
+atomically to MarketCatalog.
+
+A batch guarantees atomic application of the records it contains. It does not
+prove that those records represent every listing in an exchange market, that
+all provider pages were fetched, or that the query covered every lifecycle
+state. Consequently, an absent listing cannot safely be interpreted as
+delisted.
+
+All 16 current provider discovery adapters publish independent,
+timestamp-ordered listing-status observations. MarketCatalog now exposes
+deterministic iteration over its registered listings, which is a prerequisite
+for a future reconciliation pass.
+
+Provider pagination and status coverage are not uniform. Bybit V5
+/v5/market/instruments-info explicitly does not paginate Spot, while Linear,
+Inverse, and Options use nextPageCursor. Its default status coverage also
+varies by category: Linear/Inverse default to Trading and PendingOpen,
+Options default to PreLaunch, Trading, and Delivering, and Spot returns
+Trading only. Additional status filters can therefore require multiple query
+partitions to cover a category's full lifecycle universe.
+
+The endpoint documentation does not establish a point-in-time snapshot token
+for a multi-page traversal. Completing a cursor chain is therefore not, by
+itself, proof that every page describes one atomic market state.
+
+## Decision
+
+### 1. Keep record batches distinct from market snapshots
+
+MarketDiscoveryBatch remains the primitive for atomically applying a finite
+set of normalized records. It must not imply full-market coverage or trigger
+absence-based lifecycle changes.
+
+A future MarketDiscoverySnapshot must carry explicit metadata for:
+
+- Exchange.
+- Normalized market category or product family.
+- Query coverage, including whether filters restrict the intended universe.
+- Observation time.
+- Page/partition traversal state.
+- Provider consistency guarantees, when documented.
+
+### 2. Distinguish three independent properties
+
+Snapshot handling must not collapse these concepts into one complete flag:
+
+- **Traversal completion:** every required page in every declared query
+  partition was fetched successfully and each cursor chain terminated.
+- **Scope coverage:** the query partitions collectively cover the intended
+  exchange/category universe rather than a filtered subset.
+- **Snapshot consistency:** the provider guarantees, or the caller's explicit
+  policy establishes, that the traversal is sufficiently consistent for
+  absence-based decisions.
+
+A filtered query may be fully traversed but is not a full market snapshot.
+A cursor traversal may terminate but still lack a point-in-time consistency
+guarantee.
+
+### 3. Partial snapshots are non-destructive
+
+Records observed in a partial or filtered snapshot may be applied through the
+existing atomic batch path. Missing listings must not be changed based on
+partial or filtered results.
+
+A failed request, invalid response, cursor discontinuity, repeated cursor,
+uncovered query partition, or provider error prevents traversal completion.
+
+### 4. Absence reconciliation requires explicit evidence
+
+A future reconciliation operation may infer Delisted from absence only when:
+
+1. The snapshot scope identifies the exact exchange and market category.
+2. The query is proven to cover the entire intended listing universe, including
+   relevant lifecycle states.
+3. Every required page and query partition completed successfully.
+4. Provider consistency guarantees or an explicit conservative confirmation
+   policy make absence reliable enough for a lifecycle transition.
+
+Until these conditions are modeled and verified per provider, absence-based
+delisting remains disabled.
+
+### 5. Preserve listing history; never delete canonical mappings
+
+Reconciliation must retain the InstrumentListing and append a timestamped
+ListingStatusSnapshot with TradingStatus::Delisted. It must not delete the
+canonical instrument, asset references, listing identity, or historical status
+observations.
+
+A reconciliation timestamp must not overwrite a newer status observation.
+Conflicting observations at the same timestamp must fail atomically; exact
+replays remain idempotent.
+
+### 6. Apply a snapshot and any reconciliation atomically
+
+When implemented, record application and eligible absence reconciliation must
+be staged against one catalog candidate. The original catalog must remain
+unchanged if any record, status observation, or reconciliation step fails.
+
+## Consequences
+
+- MarketCatalog::listings() provides deterministic enumeration without
+  exposing the internal listing index.
+- The existing MarketDiscoveryBatch API remains backward-compatible and
+  retains its current atomic semantics.
+- No provider is considered reconciliation-ready solely because its parser
+  currently consumes one response.
+- Bybit requires category-specific pagination and status-partition coverage.
+- Provider-specific transport and request orchestration remain outside the
+  pure normalization adapters.
+- The first implementation steps are a provider capability matrix, explicit
+  snapshot scope/partition contracts, and provider-specific completeness
+  evidence. Absence-based delisting must be a later, separately audited change.
+
+## References
+
+- Bybit V5 Get Instruments Info:
+  https://bybit-exchange.github.io/docs/v5/market/instrument
+- crates/candela-ingestion/src/market_discovery.rs
+- crates/candela-domain/src/instrument/market_catalog.rs
+- crates/candela-domain/src/instrument/market_catalog/status.rs
