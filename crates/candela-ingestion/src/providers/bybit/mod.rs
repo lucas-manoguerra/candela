@@ -5,6 +5,7 @@ pub mod inverse;
 pub mod inverse_discovery;
 pub mod linear;
 pub mod linear_discovery;
+pub mod linear_query;
 pub mod option;
 pub mod option_discovery;
 pub mod spot;

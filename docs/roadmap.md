@@ -167,3 +167,10 @@ created them. Independent executions and cloned execution states receive fresh
 identity tokens, while cloned request values retain their origin token. This
 prevents cross-execution state advancement without claiming exclusive dispatch,
 provider I/O, or response validation. See ADR-0072.
+
+The first concrete provider-specific discovery query model now targets Bybit V5
+Linear instruments-info. It requires an explicit lifecycle status partition,
+uses the documented maximum page size (1000), carries the prepared cursor
+unchanged, and rejects filters that could widen the request beyond Linear
+contracts. It does not perform HTTP I/O or establish lifecycle exhaustiveness;
+see ADR-0072 and the Bybit V5 instruments-info documentation.
