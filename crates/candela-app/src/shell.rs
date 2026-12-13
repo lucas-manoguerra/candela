@@ -1,6 +1,6 @@
 #![allow(clippy::module_name_repetitions)]
 
-use gpui::{Context, IntoElement, Render, Window, component::button::Button, div, prelude::*};
+use gpui::{Context, IntoElement, Render, Window, component::button::{Button, ButtonVariants}, div, prelude::*};
 
 /// Native application root. Feature modules will be composed here as they land.
 pub(crate) struct CandelaShell;
