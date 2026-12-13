@@ -1,4 +1,4 @@
-# ADR-0034: Adopt GPUI Component for the native application UI
+# ADR-0034: Defer GPUI Component due to GPUI runtime incompatibility
 
 - Status: accepted
 - Date: 2026-12-13
@@ -6,45 +6,44 @@
 
 ## Context
 
-Candela now has a native GPUI 0.3.0 desktop shell, but its initial view is only a composition skeleton. Building common controls, theme infrastructure, focus behavior, overlays, resizable regions, and docking independently would duplicate mature work and expand the application's maintenance surface.
+Candela pins the official `gpui = "=0.3.0"` and `gpui_platform = "=0.3.0"` crates. A mature component library is preferable to recreating common controls, focus management, overlays, themes, and docking.
 
-The UI layer must remain native Rust/GPUI. It must not introduce a WebView, browser runtime, or JavaScript dependency into the shipped application.
+The evaluated `gpui-component` 0.13.0 release does not use the official `gpui` 0.3.0 package. Its workspace pins the renamed `gpui-pre` family to `=0.3.16`, and its default `gpui-pre` feature selects that runtime. Cargo therefore builds two distinct GPUI type universes when combined with Candela's current dependencies.
+
+## Evidence
+
+The first integration attempt was compiled by CI on Ubuntu 24.04, Windows 2025, and macOS 26 Intel. All three targets rejected the integration because the `App`, `Window`, `Context`, `Render`, and `AnyView` types from `gpui-pre 0.3.16` are distinct from the corresponding types in official `gpui 0.3.0`.
+
+The upstream GPUI Kit v0.13.0 workspace manifest explicitly pins:
+- `gpui-pre = 0.3.16`
+- `gpui-pre-platform = 0.3.16`
+- `gpui-pre-macros = 0.3.16`
+- related snapshot crates at the same version.
+
+Earlier GPUI Kit releases also use the `gpui-pre` package family from v0.6.0 onward. The v0.5.0 release targets GPUI 0.2.2, not Candela's 0.3.0 runtime.
 
 ## Decision
 
-Adopt `gpui-component` 0.13.0 as the initial presentation and interaction library.
+Do not integrate `gpui-component` 0.13.0 into the current application while Candela remains pinned to official GPUI 0.3.0.
 
-- Pin the crate exactly to `=0.13.0`.
-- Disable its default feature set and explicitly enable only `gpui-pre`, keeping the upstream GPUI backend selected.
-- Keep Candela's direct `gpui` and `gpui_platform` dependencies and explicit platform backend configuration.
-- Initialize the library once at application startup with `gpui_component::init`.
-- Mount the application view beneath `gpui_component::Root` so its window-level focus, overlay, dialog, tooltip, menu, and notification facilities are available.
-- Prefer its existing controls, resizable layouts, virtualized lists, tables, theme system, and docking implementation over application-owned reimplementations.
-- Keep application state, domain rules, market data, and persistence in Candela-owned crates. The component library is a presentation/infrastructure dependency, not the owner of product state.
-- Do not add `gpui-shell` or any JavaScript extension runtime.
+- Keep the official GPUI 0.3.0 dependency and platform backends unchanged.
+- Do not enable both GPUI runtime families in one application process.
+- Do not use transitive dependency overrides or package renaming tricks to disguise the incompatible type identities.
+- Continue using GPUI's native primitives for the minimal shell.
+- Re-evaluate a mature component library only when it explicitly supports the same official GPUI release, or after a separately reviewed decision to migrate the entire application runtime to a compatible upstream snapshot.
 
-The upstream package is Apache-2.0 licensed and its published 0.13.0 workspace pins the official GPUI runtime to 0.3.0. This preserves a single GPUI type identity with Candela's existing runtime.
-
-## Chart boundary
-
-The library's generic plotting components are not automatically selected as the market chart engine. Candela's OHLCV domain types and the independently versioned `candela-chart` boundary remain separate. Any chart renderer must be evaluated against exact decimal values, high-frequency updates, large history windows, interaction latency, and native rendering requirements before adoption.
+This decision intentionally prefers one coherent runtime and cross-platform correctness over adopting a library whose public APIs cannot compose with the selected GPUI version.
 
 ## Consequences
 
-- Candela can reuse a maintained component catalog and dock implementation rather than recreating common UI behavior.
-- The application gains a required root wrapper and explicit component initialization.
-- The dependency graph grows; feature selection stays explicit to avoid enabling unrelated optional integrations.
-- Visual language and composition remain application decisions, and the library can be replaced behind application-owned adapters if future evidence warrants it.
-
-## Validation
-
-- Compile the production application and workspace on Ubuntu 24.04, Windows 2025, and macOS 26 Intel.
-- Run formatting, Clippy, tests, documentation, and dependency/license audit in CI.
-- Runtime visual validation of native overlays and docking remains a separate acceptance requirement; compile success alone does not establish visual correctness.
+- The component library is not added to the production dependency graph.
+- Candela must keep the initial UI layer small and application-focused; common functionality should still be sourced from mature compatible crates where possible.
+- Docking, themes, controls, and visual validation remain future work.
+- Any future GPUI runtime migration requires its own compatibility, API, CI, and maintenance assessment.
 
 ## References
 
-- [GPUI Component 0.13.0 API](https://docs.rs/gpui-component/0.13.0/gpui_component/)
-- [GPUI Kit upstream repository](https://github.com/longbridge/gpui-kit)
-- [Upstream component manifest](https://github.com/longbridge/gpui-kit/blob/main/crates/component/Cargo.toml)
-- [GPUI 0.3.0](https://docs.rs/gpui/0.3.0/gpui/)
+- [GPUI Component 0.13.0 manifest](https://github.com/longbridge/gpui-kit/blob/v0.13.0/crates/component/Cargo.toml)
+- [GPUI Kit v0.13.0 workspace dependency pins](https://github.com/longbridge/gpui-kit/blob/v0.13.0/Cargo.toml)
+- [GPUI Kit v0.5.0 workspace dependency pins](https://github.com/longbridge/gpui-kit/blob/v0.5.0/Cargo.toml)
+- [Official GPUI 0.3.0](https://docs.rs/gpui/0.3.0/gpui/)
