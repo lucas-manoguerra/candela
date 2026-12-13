@@ -9,7 +9,10 @@ use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
     initialize_observability()?;
-    info!(component = "desktop", "Starting Candela native desktop application");
+    info!(
+        component = "desktop",
+        "Starting Candela native desktop application"
+    );
 
     gpui_platform::application().run(|cx: &mut App| {
         cx.open_window(gpui::WindowOptions::default(), |_, cx| {

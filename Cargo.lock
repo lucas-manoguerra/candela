@@ -592,8 +592,8 @@ name = "candela-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "gpui"
- "gpui_platform"
+ "gpui",
+ "gpui_platform",
  "tracing",
  "tracing-subscriber",
 ]
