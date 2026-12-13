@@ -1,6 +1,6 @@
 #![allow(clippy::module_name_repetitions)]
 
-use gpui::{Context, IntoElement, Render, Window, div, prelude::*};
+use gpui::{Context, IntoElement, Render, Window, component::button::Button, div, prelude::*};
 
 /// Native application root. Feature modules will be composed here as they land.
 pub(crate) struct CandelaShell;
@@ -16,7 +16,8 @@ impl Render for CandelaShell {
                     .flex()
                     .items_center()
                     .child("Candela")
-                    .child("  ·  Terminal de análisis"),
+                    .child("  ·  Terminal de análisis")
+                    .child(Button::new("instrument-search").primary().label("Buscar instrumento")),
             )
             .child(
                 div()
