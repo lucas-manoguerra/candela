@@ -1,16 +1,21 @@
 //! In-memory, consistency-checked registry for assets, instruments, listings, and rules.
 
+mod rules;
+mod status;
+
 use std::collections::BTreeMap;
 
 use thiserror::Error;
 
 use crate::market::MarketProduct;
 
+use super::listing_status_catalog::ListingStatusCatalog;
 use super::trading_rules_catalog::TradingRulesCatalog;
 
 use super::{
-    Asset, AssetId, CanonicalInstrument, InstrumentId, InstrumentKind, InstrumentListing,
-    InstrumentTradingRules, ListingCatalog, ListingCatalogError, TradingRulesCatalogError,
+    Asset, AssetId, CanonicalDerivativeTerms, CanonicalInstrument, ExchangeAssetReference,
+    InstrumentId, InstrumentKind, InstrumentListing, ListingCatalog, ListingCatalogError,
+    TradingRulesCatalogError,
 };
 
 /// Errors returned when canonical market metadata is registered.
@@ -27,9 +32,43 @@ pub enum MarketCatalogError {
         /// Asset identity that has not been registered.
         asset_id: AssetId,
     },
+    /// An exchange asset reference targets an asset that is not registered.
+    #[error("exchange asset reference `{reference}` targets unknown asset `{asset_id}`")]
+    UnknownAssetReferenceTarget {
+        /// Exchange-scoped reference being bound.
+        reference: ExchangeAssetReference,
+        /// Canonical asset identity that has not been registered.
+        asset_id: AssetId,
+    },
+    /// An exchange asset reference is already bound to another canonical asset.
+    #[error("exchange asset reference `{reference}` is already bound to asset `{existing}`")]
+    AssetReferenceConflict {
+        /// Exchange-scoped reference whose binding conflicts.
+        reference: ExchangeAssetReference,
+        /// Existing canonical asset identity.
+        existing: AssetId,
+    },
     /// The same stable instrument ID was registered with different metadata.
     #[error("instrument `{0}` is already registered with different metadata")]
     InstrumentConflict(InstrumentId),
+    /// A spot asset pair is already assigned to another canonical instrument ID.
+    #[error(
+        "spot asset pair `{base_asset}/{quote_asset}` is already assigned to instrument `{existing}`"
+    )]
+    SpotInstrumentIdentityConflict {
+        /// Base asset identity in the conflicting pair.
+        base_asset: AssetId,
+        /// Quote asset identity in the conflicting pair.
+        quote_asset: AssetId,
+        /// Existing canonical instrument identity.
+        existing: InstrumentId,
+    },
+    /// A derivative contract identity is already assigned to another canonical instrument ID.
+    #[error("derivative contract identity is already assigned to instrument `{existing}`")]
+    DerivativeInstrumentIdentityConflict {
+        /// Existing canonical instrument identity.
+        existing: InstrumentId,
+    },
     /// Listing product classification differs from its canonical instrument.
     #[error("listing product does not match canonical instrument `{0}`")]
     ProductKindMismatch(InstrumentId),
@@ -39,6 +78,9 @@ pub enum MarketCatalogError {
     /// The trading-rules history rejected a snapshot.
     #[error(transparent)]
     TradingRules(#[from] TradingRulesCatalogError),
+    /// The listing-status history rejected an observation.
+    #[error(transparent)]
+    ListingStatus(#[from] super::ListingStatusCatalogError),
 }
 
 /// In-memory canonical market catalog with referential and product-kind integrity.
@@ -46,13 +88,49 @@ pub enum MarketCatalogError {
 /// Asset codes are deliberately not unique: stable IDs, not tickers, identify
 /// assets. Instrument registration requires both referenced assets to exist.
 /// Listings must agree with the canonical instrument's Spot/Derivative kind.
-/// Trading rules are immutable, listing-scoped snapshots retained by revision.
+/// Trading rules and listing-status observations are immutable, listing-scoped histories.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MarketCatalog {
     assets: BTreeMap<AssetId, Asset>,
     instruments: BTreeMap<InstrumentId, CanonicalInstrument>,
+    spot_instruments: BTreeMap<SpotInstrumentKey, InstrumentId>,
+    derivative_instruments: BTreeMap<DerivativeInstrumentKey, InstrumentId>,
+    asset_references: BTreeMap<ExchangeAssetReference, AssetId>,
     listings: ListingCatalog,
     trading_rules: TradingRulesCatalog,
+    listing_status: ListingStatusCatalog,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct SpotInstrumentKey {
+    base_asset: AssetId,
+    quote_asset: AssetId,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct DerivativeInstrumentKey {
+    base_asset: AssetId,
+    quote_asset: AssetId,
+    terms: CanonicalDerivativeTerms,
+}
+
+impl DerivativeInstrumentKey {
+    fn new(base_asset: &AssetId, quote_asset: &AssetId, terms: &CanonicalDerivativeTerms) -> Self {
+        Self {
+            base_asset: base_asset.clone(),
+            quote_asset: quote_asset.clone(),
+            terms: terms.clone(),
+        }
+    }
+}
+
+impl SpotInstrumentKey {
+    fn new(base_asset: &AssetId, quote_asset: &AssetId) -> Self {
+        Self {
+            base_asset: base_asset.clone(),
+            quote_asset: quote_asset.clone(),
+        }
+    }
 }
 
 impl MarketCatalog {
@@ -80,6 +158,45 @@ impl MarketCatalog {
         self.assets.get(id)
     }
 
+    /// Binds an exact exchange-scoped reference to a registered canonical asset.
+    ///
+    /// Exact replay is idempotent. A reference cannot be silently reassigned,
+    /// and the target asset must already exist. No ticker or fuzzy matching occurs.
+    pub fn bind_asset_reference(
+        &mut self,
+        reference: ExchangeAssetReference,
+        asset_id: AssetId,
+    ) -> Result<bool, MarketCatalogError> {
+        if !self.assets.contains_key(&asset_id) {
+            return Err(MarketCatalogError::UnknownAssetReferenceTarget {
+                reference,
+                asset_id,
+            });
+        }
+        if let Some(existing) = self.asset_references.get(&reference) {
+            return if existing == &asset_id {
+                Ok(false)
+            } else {
+                Err(MarketCatalogError::AssetReferenceConflict {
+                    reference,
+                    existing: existing.clone(),
+                })
+            };
+        }
+        self.asset_references.insert(reference, asset_id);
+        Ok(true)
+    }
+
+    /// Resolves an exact exchange-scoped reference to its canonical asset ID.
+    pub fn asset_id_for_reference(&self, reference: &ExchangeAssetReference) -> Option<&AssetId> {
+        self.asset_references.get(reference)
+    }
+
+    /// Returns the number of explicit exchange asset-reference bindings.
+    pub fn asset_reference_count(&self) -> usize {
+        self.asset_references.len()
+    }
+
     /// Registers a canonical instrument after validating its asset references.
     /// Exact replay is idempotent; an ID cannot be rebound to different metadata.
     pub fn register_instrument(
@@ -96,6 +213,21 @@ impl MarketCatalog {
             }
         }
 
+        if let Some(terms) = instrument.derivative_terms() {
+            for asset_id in [
+                terms.margin_asset(),
+                terms.settlement_asset(),
+                terms.contract_size().asset(),
+            ] {
+                if !self.assets.contains_key(asset_id) {
+                    return Err(MarketCatalogError::UnknownAsset {
+                        instrument_id: id,
+                        asset_id: asset_id.clone(),
+                    });
+                }
+            }
+        }
+
         if let Some(existing) = self.instruments.get(&id) {
             return if existing == &instrument {
                 Ok(false)
@@ -104,7 +236,36 @@ impl MarketCatalog {
             };
         }
 
+        let spot_key = (instrument.kind() == InstrumentKind::Spot)
+            .then(|| SpotInstrumentKey::new(instrument.base_asset(), instrument.quote_asset()));
+        if let Some(key) = &spot_key
+            && let Some(existing) = self.spot_instruments.get(key)
+        {
+            return Err(MarketCatalogError::SpotInstrumentIdentityConflict {
+                base_asset: key.base_asset.clone(),
+                quote_asset: key.quote_asset.clone(),
+                existing: existing.clone(),
+            });
+        }
+
+        let derivative_key = instrument.derivative_terms().map(|terms| {
+            DerivativeInstrumentKey::new(instrument.base_asset(), instrument.quote_asset(), terms)
+        });
+        if let Some(key) = &derivative_key
+            && let Some(existing) = self.derivative_instruments.get(key)
+        {
+            return Err(MarketCatalogError::DerivativeInstrumentIdentityConflict {
+                existing: existing.clone(),
+            });
+        }
+
         self.listings.register_instrument(id.clone());
+        if let Some(key) = spot_key {
+            self.spot_instruments.insert(key, id.clone());
+        }
+        if let Some(key) = derivative_key {
+            self.derivative_instruments.insert(key, id.clone());
+        }
         self.instruments.insert(id, instrument);
         Ok(true)
     }
@@ -114,7 +275,44 @@ impl MarketCatalog {
         self.instruments.get(id)
     }
 
+    /// Resolves an exact spot base/quote asset pair to its registered instrument ID.
+    ///
+    /// Asset identities, not tickers or exchange symbols, define the pair. The
+    /// catalog never creates an ID; callers must explicitly register the canonical
+    /// instrument first. Derivative identity is intentionally not inferred here.
+    pub fn spot_instrument_id(
+        &self,
+        base_asset: &AssetId,
+        quote_asset: &AssetId,
+    ) -> Option<&InstrumentId> {
+        self.spot_instruments
+            .get(&SpotInstrumentKey::new(base_asset, quote_asset))
+    }
+
+    /// Resolves an exact canonical derivative contract specification to its instrument ID.
+    ///
+    /// All asset references are stable IDs. Incomplete legacy derivative metadata is
+    /// intentionally not indexed, and no exchange symbol or ticker matching occurs.
+    pub fn derivative_instrument_id(
+        &self,
+        base_asset: &AssetId,
+        quote_asset: &AssetId,
+        terms: &CanonicalDerivativeTerms,
+    ) -> Option<&InstrumentId> {
+        self.derivative_instruments
+            .get(&DerivativeInstrumentKey::new(
+                base_asset,
+                quote_asset,
+                terms,
+            ))
+    }
+
     /// Registers an exchange listing after checking canonical product classification.
+    ///
+    /// For derivatives, this checks the product class only. The caller must resolve
+    /// exchange-specific asset references and verify the complete contract terms
+    /// before associating a listing with a canonical instrument; ticker strings are
+    /// never treated as proof of economic equivalence.
     pub fn add_listing(&mut self, listing: InstrumentListing) -> Result<(), MarketCatalogError> {
         let id = listing.instrument_id().clone();
         let instrument = self
@@ -143,42 +341,14 @@ impl MarketCatalog {
         self.listings.find_listing(exchange, symbol, product)
     }
 
+    /// Iterates over all registered exchange listings in deterministic key order.
+    pub fn listings(&self) -> impl Iterator<Item = &InstrumentListing> {
+        self.listings.listings()
+    }
+
     /// Iterates over listings associated with a canonical instrument.
     pub fn listings_for(&self, id: &InstrumentId) -> impl Iterator<Item = &InstrumentListing> {
         self.listings.listings_for(id)
-    }
-
-    /// Appends an immutable rules snapshot for an already registered listing.
-    /// Exact replay is idempotent; revisions and observation times must advance.
-    pub fn append_trading_rules(
-        &mut self,
-        snapshot: InstrumentTradingRules,
-    ) -> Result<bool, MarketCatalogError> {
-        let listing = snapshot.listing();
-        let registered = self
-            .listings
-            .find_listing(listing.exchange(), listing.symbol(), listing.product())
-            .is_some_and(|existing| existing == listing);
-        if !registered {
-            return Err(TradingRulesCatalogError::UnknownListing.into());
-        }
-        self.trading_rules.append(snapshot).map_err(Into::into)
-    }
-
-    /// Returns the latest rules snapshot for an exact registered listing.
-    pub fn current_trading_rules(
-        &self,
-        listing: &InstrumentListing,
-    ) -> Option<&InstrumentTradingRules> {
-        self.trading_rules.current(listing)
-    }
-
-    /// Iterates over the immutable rules history for an exact listing, oldest first.
-    pub fn trading_rules_history(
-        &self,
-        listing: &InstrumentListing,
-    ) -> impl Iterator<Item = &InstrumentTradingRules> {
-        self.trading_rules.history(listing)
     }
 
     /// Returns the number of registered assets.

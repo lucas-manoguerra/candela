@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "msg": "",
+  "timestamp": 1796823779179,
+  "data": {
+    "minSizeCoin": "0.0001",
+    "minSizeUsd": "2.0",
+    "maxNumOrder": "200",
+    "protectionThreshold": "0.05",
+    "buyMaxPrice": "1.1",
+    "buyMinPrice": "0.2",
+    "sellMaxPrice": "5",
+    "sellMinPrice": "0.9",
+    "marketRatio": "0.005"
+  }
+}

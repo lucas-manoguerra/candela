@@ -1,6 +1,10 @@
+//! Canonical derivative lifecycle, option terms, margin, and settlement models.
+
 use crate::market_data::MarketTimestamp;
 
-/// Classification of a derivative contract's lifecycle.
+use super::{AssetCode, OptionContractTerms};
+
+/// Classification of a derivative contract's lifecycle and economic structure.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ContractKind {
     /// Contract without a scheduled expiry.
@@ -10,14 +14,28 @@ pub enum ContractKind {
         /// Absolute instant at which the contract expires or is delivered.
         expiry: MarketTimestamp,
     },
+    /// Option contract with complete exercise and settlement terms.
+    Option {
+        /// Complete option-specific economic terms.
+        terms: OptionContractTerms,
+    },
 }
 
 impl ContractKind {
-    /// Returns the expiry instant for dated futures, or `None` for perpetuals.
+    /// Returns the expiry instant for dated futures and options, or None for perpetuals.
     pub const fn expiry(&self) -> Option<MarketTimestamp> {
         match self {
             Self::Perpetual => None,
             Self::DatedFuture { expiry } => Some(*expiry),
+            Self::Option { terms } => Some(terms.expiry()),
+        }
+    }
+
+    /// Returns the option-specific terms, or None for futures and perpetuals.
+    pub const fn option_terms(&self) -> Option<&OptionContractTerms> {
+        match self {
+            Self::Option { terms } => Some(terms),
+            Self::Perpetual | Self::DatedFuture { .. } => None,
         }
     }
 }
@@ -25,13 +43,11 @@ impl ContractKind {
 /// Collateral and payoff denomination model for a derivative contract.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum MarginModel {
-    /// Linear contract whose PnL is denominated in the quote/margin asset.
+    /// Quote-denominated PnL, used by linear contracts and quote-settled options.
     Linear,
-    /// Inverse contract whose PnL is denominated in the underlying asset.
+    /// Underlying-denominated PnL, used by inverse contracts.
     Inverse,
 }
-
-use super::AssetCode;
 
 /// Explicit derivative contract terms independent of provider API naming.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -58,12 +74,12 @@ impl DerivativeMarket {
         }
     }
 
-    /// Returns the contract lifecycle classification.
+    /// Returns the contract lifecycle and economic classification.
     pub const fn contract_kind(&self) -> &ContractKind {
         &self.contract_kind
     }
 
-    /// Returns the margin and payoff model.
+    /// Returns the margin and payoff denomination model.
     pub const fn margin_model(&self) -> MarginModel {
         self.margin_model
     }
@@ -82,7 +98,12 @@ impl DerivativeMarket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::market::AssetCode;
+    use crate::market::{
+        DerivativeOptionType, OptionExerciseStyle, OptionSettlementStyle, StrikePrice,
+        StrikePriceError,
+    };
+    use crate::market_data::Price;
+    use std::str::FromStr;
 
     #[test]
     fn represents_linear_usd_margined_perpetual_contracts_explicitly() {
@@ -118,5 +139,51 @@ mod tests {
         assert_eq!(market.margin_model(), MarginModel::Inverse);
         assert_eq!(market.margin_asset().as_str(), "BTC");
         assert_eq!(market.settlement_asset().as_str(), "BTC");
+    }
+
+    #[test]
+    fn represents_cash_settled_european_options_with_exact_strike_and_expiry() {
+        let expiry = "2027-03-27T08:00:00Z".parse::<MarketTimestamp>().unwrap();
+        let strike = StrikePrice::new(Price::from_str("70000").unwrap()).unwrap();
+        let terms = OptionContractTerms::new(
+            expiry,
+            strike,
+            DerivativeOptionType::Put,
+            OptionExerciseStyle::European,
+            OptionSettlementStyle::CashSettled,
+        );
+        let market = DerivativeMarket::new(
+            ContractKind::Option { terms },
+            MarginModel::Linear,
+            AssetCode::new("USDT").unwrap(),
+            AssetCode::new("USDT").unwrap(),
+        );
+
+        assert_eq!(market.contract_kind().expiry(), Some(expiry));
+        assert_eq!(market.contract_kind().option_terms(), Some(&terms));
+        assert_eq!(terms.strike().value(), Price::from_str("70000").unwrap());
+        assert_eq!(terms.option_type(), DerivativeOptionType::Put);
+        assert_eq!(terms.exercise_style(), OptionExerciseStyle::European);
+        assert_eq!(terms.settlement_style(), OptionSettlementStyle::CashSettled);
+        assert_eq!(market.margin_model(), MarginModel::Linear);
+        assert_eq!(market.settlement_asset().as_str(), "USDT");
+    }
+
+    #[test]
+    fn strike_prices_must_be_strictly_positive() {
+        assert_eq!(
+            StrikePrice::new(Price::from_str("0").unwrap()),
+            Err(StrikePriceError::NonPositive)
+        );
+        assert_eq!(
+            StrikePrice::new(Price::from_str("-1").unwrap()),
+            Err(StrikePriceError::NonPositive)
+        );
+        assert_eq!(
+            StrikePrice::new(Price::from_str("0.01").unwrap())
+                .unwrap()
+                .value(),
+            Price::from_str("0.01").unwrap()
+        );
     }
 }

@@ -1,0 +1,57 @@
+{
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+    "category": "option",
+    "nextPageCursor": "first%3DETH-27MAR27-4000-C-USDT%26last%3DETH-27MAR27-4000-C-USDT",
+    "list": [
+      {
+        "symbol": "BTC-27MAR27-70000-P-USDT",
+        "symbolId": 1001,
+        "optionsType": "Put",
+        "status": "Trading",
+        "baseCoin": "BTC",
+        "quoteCoin": "USDT",
+        "settleCoin": "USDT",
+        "launchTime": "1770000000000",
+        "deliveryTime": "1806134400000",
+        "deliveryFeeRate": "0.00015",
+        "priceFilter": {
+          "minPrice": "0.1",
+          "maxPrice": "50000",
+          "tickSize": "0.1"
+        },
+        "lotSizeFilter": {
+          "maxOrderQty": "500",
+          "minOrderQty": "0.01",
+          "qtyStep": "0.01"
+        },
+        "displayName": "BTCUSDT-27MAR27-70000-P"
+      },
+      {
+        "symbol": "ETH-27MAR27-4000-C-USDT",
+        "optionsType": "Call",
+        "status": "PreLaunch",
+        "baseCoin": "ETH",
+        "quoteCoin": "USDT",
+        "settleCoin": "USDT",
+        "launchTime": "1800000000000",
+        "deliveryTime": "1806134400000",
+        "deliveryFeeRate": "0",
+        "priceFilter": {
+          "minPrice": "0.01",
+          "maxPrice": "10000",
+          "tickSize": "0.01"
+        },
+        "lotSizeFilter": {
+          "maxOrderQty": "5000",
+          "minOrderQty": "0.1",
+          "qtyStep": "0.1"
+        },
+        "displayName": "ETHUSDT-27MAR27-4000-C"
+      }
+    ]
+  },
+  "retExtInfo": {},
+  "time": 1800000000000
+}

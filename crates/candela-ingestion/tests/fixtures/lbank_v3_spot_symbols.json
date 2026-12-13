@@ -1,0 +1,9 @@
+{
+  "code": 200,
+  "message": "Success",
+  "data": { "list": [
+    {"symbol":"btc_usdt","symbolName":"BTC/USDT","category":"spot","baseCoin":"BTC","quoteCoin":"USDT","buyLimitPriceRatio":"50","sellLimitPriceRatio":"50","minOrderQty":"0.00001","maxOrderQty":"100","minOrderAmount":"5","maxOrderAmount":"1000000","pricePrecision":"0.01","quantityPrecision":"0.00001","status":"online","makerFeeRate":"0.001","takerFeeRate":"0.001","state":1,"lastDateTime":"-1"},
+    {"symbol":"eth_usdt","symbolName":"ETH/USDT","category":"spot","baseCoin":"ETH","quoteCoin":"USDT","buyLimitPriceRatio":"50","sellLimitPriceRatio":"50","minOrderQty":"0.001","maxOrderQty":"5000","minOrderAmount":"5","pricePrecision":"0.01","quantityPrecision":"0.001","status":"offline","makerFeeRate":"0.001","takerFeeRate":"0.001","state":0,"lastDateTime":"-1"}
+  ]},
+  "extras": null
+}

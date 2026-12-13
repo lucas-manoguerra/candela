@@ -106,6 +106,11 @@ impl ListingCatalog {
             .get(&ListingKey::new(exchange, symbol, product))
     }
 
+    /// Iterates over all registered listings in deterministic key order.
+    pub fn listings(&self) -> impl Iterator<Item = &InstrumentListing> {
+        self.listings.values()
+    }
+
     /// Iterates over all listings associated with one canonical instrument.
     pub fn listings_for(
         &self,
