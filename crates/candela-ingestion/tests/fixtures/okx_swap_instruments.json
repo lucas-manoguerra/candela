@@ -1,0 +1,19 @@
+{
+  "code": "0",
+  "msg": "",
+  "data": [
+    {
+      "instType": "SWAP", "instId": "BTC-USDT-SWAP", "instFamily": "BTC-USDT", "uly": "BTC-USDT",
+      "settleCcy": "USDT", "ctType": "linear", "ctVal": "0.01", "ctMult": "1", "ctValCcy": "BTC",
+      "tickSz": "0.1", "lotSz": "0.01", "minSz": "0.01", "maxLmtSz": "1000000", "maxMktSz": "500000",
+      "maxTwapSz": "200000", "maxIcebergSz": "100000", "maxTriggerSz": "100000", "maxStopSz": "90000",
+      "expTime": "", "state": "live", "ruleType": "normal"
+    },
+    {
+      "instType": "SWAP", "instId": "BTC-USD-SWAP", "instFamily": "BTC-USD", "uly": "BTC-USD",
+      "settleCcy": "BTC", "ctType": "inverse", "ctVal": "100", "ctMult": "", "ctValCcy": "USD",
+      "tickSz": "0.1", "lotSz": "1", "minSz": "1", "maxLmtSz": "1000000", "maxMktSz": "500000", "maxStopSz": "400000",
+      "expTime": "", "state": "post_only", "ruleType": "normal"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+    "category": "inverse",
+    "list": [
+      {
+        "symbol": "BTCUSD",
+        "symbolId": 1,
+        "contractType": "InversePerpetual",
+        "status": "Trading",
+        "baseCoin": "BTC",
+        "quoteCoin": "USD",
+        "symbolType": "",
+        "launchTime": "1585526400000",
+        "deliveryTime": "0",
+        "deliveryFeeRate": "",
+        "priceScale": "1",
+        "leverageFilter": {
+          "minLeverage": "1",
+          "maxLeverage": "100",
+          "leverageStep": "0.01"
+        },
+        "priceFilter": {
+          "minPrice": "0.5",
+          "maxPrice": "999999",
+          "tickSize": "0.5"
+        },
+        "lotSizeFilter": {
+          "minNotionalValue": "5",
+          "maxOrderQty": "1000000",
+          "maxMktOrderQty": "500000",
+          "minOrderQty": "1",
+          "qtyStep": "1",
+          "postOnlyMaxOrderQty": "1000000"
+        },
+        "unifiedMarginTrade": true,
+        "fundingInterval": 480,
+        "settleCoin": "BTC",
+        "copyTrading": "both",
+        "upperFundingRate": "0.00375",
+        "lowerFundingRate": "-0.00375",
+        "displayName": "BTCUSD Perpetual",
+        "fullName": "Bitcoin",
+        "tags": ["ST"],
+        "forbidUplWithdrawal": false,
+        "riskParameters": {
+          "priceLimitRatioX": "0.01",
+          "priceLimitRatioY": "0.02"
+        },
+        "isPreListing": false,
+        "preListingInfo": null
+      },
+      {
+        "symbol": "ETHUSDH27",
+        "symbolId": 2,
+        "contractType": "InverseFutures",
+        "status": "Trading",
+        "baseCoin": "ETH",
+        "quoteCoin": "USD",
+        "symbolType": "",
+        "launchTime": "1770000000000",
+        "deliveryTime": "1800000000000",
+        "deliveryFeeRate": "0.0005",
+        "priceScale": "2",
+        "leverageFilter": {
+          "minLeverage": "1",
+          "maxLeverage": "50",
+          "leverageStep": "0.01"
+        },
+        "priceFilter": {
+          "minPrice": "0.01",
+          "maxPrice": "999999",
+          "tickSize": "0.01"
+        },
+        "lotSizeFilter": {
+          "minNotionalValue": "5",
+          "maxOrderQty": "500000",
+          "maxMktOrderQty": "250000",
+          "minOrderQty": "1",
+          "qtyStep": "1"
+        },
+        "unifiedMarginTrade": true,
+        "fundingInterval": 0,
+        "settleCoin": "ETH",
+        "copyTrading": "none",
+        "upperFundingRate": "0",
+        "lowerFundingRate": "0",
+        "displayName": "ETHUSD Expiry",
+        "tags": [],
+        "isPreListing": false,
+        "preListingInfo": null
+      }
+    ],
+    "nextPageCursor": "first%3DETHUSDH27%26last%3DETHUSDH27"
+  },
+  "retExtInfo": {},
+  "time": 1790000000000
+}

@@ -1,0 +1,40 @@
+{
+  "code": 0,
+  "msg": "Success",
+  "data": [
+    {
+      "id": "1",
+      "base": "BTC",
+      "quote": "USDT",
+      "basePrecision": "8",
+      "quotePrecision": "2",
+      "minPrice": "0.01",
+      "minVolume": "0.001",
+      "isOpen": "1",
+      "isHot": "1",
+      "isRecommend": "1",
+      "isShow": "1",
+      "tradeArea": "USDT",
+      "sort": "1",
+      "openTime": "2020-01-01 00:00:00",
+      "precisions": ["0.01", "0.001"]
+    },
+    {
+      "id": "2",
+      "base": "ETH",
+      "quote": "USDT",
+      "basePrecision": "6",
+      "quotePrecision": "2",
+      "minPrice": "0.01",
+      "minVolume": "0.01",
+      "isOpen": "0",
+      "isHot": "0",
+      "isRecommend": "0",
+      "isShow": "1",
+      "tradeArea": "USDT",
+      "sort": "2",
+      "openTime": "2021-01-01 00:00:00",
+      "precisions": ["0.01", "0.01"]
+    }
+  ]
+}

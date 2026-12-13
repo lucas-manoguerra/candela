@@ -1,0 +1,18 @@
+{
+  "code": "0",
+  "msg": "",
+  "data": [
+    {
+      "instType": "FUTURES", "instId": "BTC-USDT-270625", "instFamily": "BTC-USDT", "uly": "BTC-USDT",
+      "settleCcy": "USDT", "ctType": "linear", "ctVal": "0.01", "ctMult": "1", "ctValCcy": "BTC",
+      "tickSz": "0.1", "lotSz": "0.01", "minSz": "0.01", "maxLmtSz": "1000000", "maxMktSz": "500000",
+      "expTime": "1813900800000", "preMktSwTime": "", "lever": "125", "futureSettlement": true, "state": "preopen", "ruleType": "normal"
+    },
+    {
+      "instType": "FUTURES", "instId": "BTC-USD-270625", "instFamily": "BTC-USD", "uly": "BTC-USD",
+      "settleCcy": "BTC", "ctType": "inverse", "ctVal": "100", "ctMult": "", "ctValCcy": "USD",
+      "tickSz": "0.1", "lotSz": "1", "minSz": "1", "maxLmtSz": "1000000", "maxMktSz": "500000",
+      "expTime": "1813900800000", "preMktSwTime": "", "lever": "100", "futureSettlement": false, "state": "live", "ruleType": "normal"
+    }
+  ]
+}

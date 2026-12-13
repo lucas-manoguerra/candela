@@ -1,0 +1,9 @@
+{
+  "code": 200,
+  "message": "Success",
+  "data": { "list": [
+    {"symbol":"BTCUSDT","symbolName":"BTC-USDT Perpetual","category":"linear","baseCoin":"BTC","quoteCoin":"USDT","buyLimitPriceRatio":"50","sellLimitPriceRatio":"50","minOrderQty":"0.00001","maxOrderQty":"50","minOrderAmount":"5","pricePrecision":"0.01","quantityPrecision":"0.00001","status":"online","makerFeeRate":"-0.00001","takerFeeRate":"0.0004","state":1,"lastDateTime":"-1"},
+    {"symbol":"ETHUSDT","symbolName":"ETH-USDT Perpetual","category":"linear","baseCoin":"ETH","quoteCoin":"USDT","buyLimitPriceRatio":"50","sellLimitPriceRatio":"50","minOrderQty":"0.001","maxOrderQty":"1000","minOrderAmount":"5","pricePrecision":"0.01","quantityPrecision":"0.001","status":"offline","makerFeeRate":"0.0001","takerFeeRate":"0.0004","state":0,"lastDateTime":"1796827200000"}
+  ]},
+  "extras": null
+}

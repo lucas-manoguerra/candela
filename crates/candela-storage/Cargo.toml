@@ -1,0 +1,13 @@
+[package]
+name = "candela-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Durable infrastructure adapters for Candela domain state"
+
+[dependencies]
+candela-domain = { path = "../candela-domain" }
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
+thiserror.workspace = true
