@@ -86,6 +86,7 @@ cargo run -p candela-app
 - [Development setup](docs/development/setup.md)
 - [Initial roadmap](docs/roadmap.md)
 - [GPUI dependency evaluation](docs/research/gpui-evaluation.md)
+- [ADR-0032: GPUI 0.3.0 version selection](docs/decisions/0032-gpui-0-3-0-version-selection.md)
 - [Supercharts capability matrix](docs/product/supercharts-capability-matrix.md)
 - [ADR-0001: Initial workspace boundaries](docs/decisions/0001-workspace-boundaries.md)
 - [ADR-0002: GPUI dependency policy](docs/decisions/0002-gpui-dependency-policy.md)
