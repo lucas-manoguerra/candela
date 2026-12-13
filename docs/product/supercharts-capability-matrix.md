@@ -1,6 +1,7 @@
 ﻿# Supercharts capability matrix
 
 - Status: initial product-scope inventory; requirements are not yet fully decomposed.
+- Product boundary: analysis-only; see [ADR-0031](../decisions/0031-analysis-only-product-scope.md).
 - Audit date: 2026-12-07
 - Primary behavioral reference: TradingView Supercharts public Help Center.
 - Related implementation reference: `candela-chart` and its independently maintained Lightweight Charts v5.3.0 research baseline.
@@ -43,7 +44,7 @@ No capability below is currently claimed as implemented or verified.
 | SC-017 | Measurement | Price/time range measurement, long/short position risk-reward tools, and volume-profile drawing tools. | Chart core | Not assessed | Formula tests, coordinate tests, and precision/rounding rules. |
 | SC-018 | Navigation | Crosshair modes, pan, zoom, scroll, axis drag, keyboard shortcuts, touch/trackpad gestures, and quick search. | Chart core + desktop UI | Not assessed | Input-state tests plus platform-specific interaction verification. |
 | SC-019 | Alerts | Price, indicator, strategy, drawing, and pattern conditions with expiry and notification routing. | Application + alert service | Not assessed | Deterministic trigger tests, duplicate suppression, lifecycle and delivery-failure tests. |
-| SC-020 | Replay | Historical bar replay, stepping, playback speed, seeking, and synchronized multi-chart replay. | Data adapters + chart core + application | Not assessed | No-lookahead tests, deterministic replay clocks, and live/replay isolation tests. |
+| SC-020 | Replay | Historical bar replay, stepping, playback speed, seeking, and synchronized multi-chart replay. | Data adapters + chart core + application | Deferred (out of scope) | Must remain absent from the initial product; reconsider only through an explicit product decision. |
 | SC-021 | Layouts | Single/multi-chart layouts, per-chart settings, chart maximize/switch, and configurable arrangement. | Application + chart core | Not assessed | Save/restore round trips and layout constraint tests. |
 | SC-022 | Synchronization | Optional sync of symbol, interval, crosshair, visible range, and drawings within/global across layouts. | Application + chart core | Not assessed | Explicit sync-scope tests; disabled synchronization must not leak state. |
 | SC-023 | Persistence | Manual save, autosave, crash-safe recovery, versioned state, and migration. | Application | Not assessed | Atomic-write, corruption recovery, migration, and multi-window conflict tests. |
@@ -51,9 +52,9 @@ No capability below is currently claimed as implemented or verified.
 | SC-025 | Watchlists | Create/import/edit lists, navigate symbols, and display instrument details. | Application + data adapters | Not assessed | Persistence, import validation, and symbol navigation tests. |
 | SC-026 | News/events | Relevant news, economic/company events, and session/market status overlays. | Data adapters + application | Not assessed | Timestamp/source attribution, deduplication, and stale-data behavior. |
 | SC-027 | Screeners | Filter and rank instruments using supported market/fundamental fields. | Data adapters + application | Not assessed | Query correctness, pagination, and provider-limit tests. |
-| SC-028 | Trading | Broker connections, order entry/edit/cancel, positions, executions, and chart-linked order markers. | Broker adapters + application | Not assessed | Simulated broker contract tests, idempotency, reconciliation, and explicit risk controls. |
-| SC-029 | Paper trading | Simulated accounts, order fills, positions, P&L, and replay-safe behavior. | Trading domain + application | Not assessed | Deterministic matching tests and strict separation from live accounts. |
-| SC-030 | DOM/price ladder | Depth-of-market visualization and price-ladder interactions where feed data exists. | Data adapters + trading UI | Not assessed | Depth aggregation tests and guarded order-interaction tests. |
+| SC-028 | Trading | Broker connections, order entry/edit/cancel, positions, executions, and chart-linked order markers. | Broker adapters + application | Deferred (out of scope) | No broker/order/execution interfaces or trading domain in the initial product. |
+| SC-029 | Paper trading | Simulated accounts, order fills, positions, P&L, and replay-safe behavior. | Trading domain + application | Deferred (out of scope) | No simulated accounts, matching engine, or paper-trading UI in the initial product. |
+| SC-030 | DOM/price ladder | Read-only depth-of-market visualization where feed data exists. Price-ladder order interactions are excluded. | Data adapters + chart/UI | Not assessed | Depth aggregation and rendering tests; no order submission or broker interaction. |
 | SC-031 | Accessibility | Keyboard operation, focus semantics, readable chart descriptions, contrast, and scalable UI. | Desktop UI + chart core | Not assessed | Keyboard-only scenarios, accessibility inspection, and documented exceptions. |
 | SC-032 | Reliability/performance | Large histories, high-frequency updates, bounded memory, responsive input, and leak-free lifecycle. | All owners | Not assessed | Reproducible benchmarks, profiling evidence, stress tests, and lifecycle checks. |
 
@@ -62,7 +63,7 @@ No capability below is currently claimed as implemented or verified.
 - **candela-chart:** chart-domain model, series, scales, panes, renderers, coordinate transforms, chart-local interactions, drawing geometry, and chart-state serialization contracts.
 - **candela Desktop:** workspace/layout orchestration, symbol search UX, watchlists, alert management, settings, persistence, menus, accessibility integration, and application lifecycle.
 - **Data adapters:** historical/realtime feeds, instrument metadata, sessions, fundamentals, news, and provider-specific normalization.
-- **Trading/broker adapters:** accounts, orders, executions, positions, risk controls, and broker connectivity.
+- **Trading/broker adapters:** excluded from the initial analysis-only product. No broker, account, order, execution, or position-management integration is planned.
 - **External services:** capabilities that require third-party data, licensing, hosted computation, or broker agreements. These must have explicit provider and legal decisions.
 
 The chart library must not acquire direct dependencies on broker APIs, network providers, user accounts, or desktop UI frameworks.
@@ -72,7 +73,7 @@ The chart library must not acquire direct dependencies on broker APIs, network p
 1. Every capability promoted from **Not assessed** to **Specified** must have user-visible behavior, edge cases, ownership, dependencies, and acceptance tests.
 2. A capability is not **Verified** because it compiles or renders a happy-path example. It requires deterministic correctness tests and interaction evidence where applicable.
 3. Financial calculations must define units, precision, rounding, timezone/session semantics, missing data, and corporate-action treatment where relevant.
-4. Real-time and replay data must be isolated so historical simulation cannot accidentally consume or mutate live trading state.
+4. The initial product has no replay or trading state. Historical and live market-data paths must still be isolated to prevent stale or incomplete historical data from corrupting live chart updates.
 5. Data-dependent features require a provider contract and licensing review before implementation is represented as available.
 6. Supercharts parity must be tracked at the observable behavior level. Similar names or screenshots do not establish equivalent semantics.
 7. Changes to this matrix must identify the affected capability IDs in their issue and pull request.
