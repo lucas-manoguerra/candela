@@ -1,13 +1,16 @@
 # Candela
 
-Candela is a cross-platform desktop trading terminal being developed primarily in Rust, with GPUI as the intended desktop UI framework.
+Candela is a cross-platform, native desktop market-analysis workstation being developed in Rust with GPUI as its selected UI framework.
 
-> **Status:** early development. This repository contains the workspace and initial domain foundations; it is not yet a usable trading application.
+> **Status:** early development. This repository contains the Rust workspace and initial domain foundations; it is not yet a usable desktop analysis application.
+>
+> **Product scope:** read-only market analysis, charting, indicators, drawing tools, watchlists, and local workspaces. No order execution, broker connections, paper trading, replay, community features, or Candela user accounts are planned for the initial product. See [ADR-0030](docs/decisions/0030-native-local-first-product-boundary.md) and [ADR-0031](docs/decisions/0031-analysis-only-product-scope.md).
 
 ## Project goals
 
-- A responsive desktop trading experience with professional charting and market workflows.
-- Clear boundaries between application composition, domain behavior, UI, and external integrations.
+- A responsive desktop market-analysis experience with professional charting and market-data workflows.
+- Read-only market-data integrations and clear boundaries between application composition, domain behavior, UI, and persistence.
+- Local-first workspaces that open without registration, sign-in, or a mandatory hosted service.
 - Safe, maintainable Rust with explicit error handling and minimal unnecessary dependencies.
 - Independent evolution of the native `candela-chart` library.
 
