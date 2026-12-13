@@ -17,7 +17,11 @@ impl Render for CandelaShell {
                     .items_center()
                     .child("Candela")
                     .child("  ·  Terminal de análisis")
-                    .child(Button::new("instrument-search").primary().label("Buscar instrumento")),
+                    .child(
+                        Button::new("instrument-search")
+                            .primary()
+                            .label("Buscar instrumento"),
+                    ),
             )
             .child(
                 div()
