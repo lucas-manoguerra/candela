@@ -1,12 +1,12 @@
 # GPUI cross-platform smoke test
 
-This is an isolated compatibility experiment for the official published `gpui = 0.2.2` crate. It is deliberately outside the production Cargo workspace and must not be treated as the production desktop shell.
+This isolated compatibility experiment targets the official published `gpui = 0.3.0` crate. It is deliberately outside the production Cargo workspace and is not the production desktop shell.
 
 ## Why it is isolated
 
-GPUI is the selected desktop framework, but it is pre-1.0 and the published crate must be validated against the actual target platforms before the application takes a dependency on it. See [ADR-0002](../../docs/decisions/0002-gpui-dependency-policy.md) and the [GPUI evaluation](../../docs/research/gpui-evaluation.md).
+GPUI 0.3.0 is the selected framework version, but GPUI remains pre-1.0 and may introduce breaking changes. Validate the exact published package and its platform behavior before adopting it in `candela-app`. See [ADR-0002](../../docs/decisions/0002-gpui-dependency-policy.md), [ADR-0032](../../docs/decisions/0032-gpui-0-3-0-version-selection.md), and the [GPUI evaluation](../../docs/research/gpui-evaluation.md).
 
-Do not add this dependency to `candela-app`, introduce `gpui_platform` from an unpinned Git source, or replace this exact version with a moving branch as part of this experiment.
+The dependency is pinned exactly. Do not replace it with a wildcard, moving branch, unofficial fork, or a different GPUI release without an explicit architecture decision.
 
 ## Run
 
@@ -17,11 +17,11 @@ cargo check
 cargo run
 ```
 
-The first run requires network access to resolve and download the crate and its dependencies. After the first successful resolution, keep the generated `Cargo.lock` committed and use `cargo check --locked` / `cargo run --locked` for subsequent reproducible runs.
+After Cargo resolves the package, commit the generated `Cargo.lock` and use `cargo check --locked` / `cargo run --locked` for reproducible builds.
 
 ## Platform validation
 
-Run the same commands on each target and record the OS version, Rust version, GPU/backend, result, and any required system packages.
+Run the same commands on each target and record OS version, Rust version, GPU/backend, result, and required system packages.
 
 | Platform | Compile | Native window | Text rendering | Resize / close | High DPI |
 | --- | --- | --- | --- | --- | --- |
@@ -34,8 +34,9 @@ A successful `cargo check` alone does not pass the adoption gate. Verify startup
 
 ## Production adoption gate
 
-Only after all required platform checks pass should we:
+Only after the platform checks pass should we:
 
-1. Reassess ADR-0002 with measured build/fetch costs and license review.
-2. Add the exact validated dependency and lockfile to the production workspace.
-3. Introduce a small GPUI adapter in `candela-app`; keep domain, storage, and `candela-chart` independent of GPUI.
+1. Confirm the exact 0.3.0 package/API and its license notices.
+2. Review the resolved dependency graph and commit the lockfile.
+3. Add the exact validated dependency to the production workspace.
+4. Introduce a small GPUI adapter in `candela-app`; keep domain, storage, and `candela-chart` independent of GPUI.
