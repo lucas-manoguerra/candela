@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "experiments/gpui-smoke-test/**"
+      - "experiments/gpui-smoke-test/Cargo.lock"
       - ".github/workflows/gpui-smoke.yml"
   push:
     branches:
@@ -56,4 +57,4 @@ jobs:
         run: cargo fmt --manifest-path experiments/gpui-smoke-test/Cargo.toml -- --check
 
       - name: Compile GPUI smoke test
-        run: cargo check --manifest-path experiments/gpui-smoke-test/Cargo.toml
+        run: cargo check --locked --manifest-path experiments/gpui-smoke-test/Cargo.toml
