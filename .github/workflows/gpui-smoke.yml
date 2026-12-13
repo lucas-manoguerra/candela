@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - "experiments/gpui-smoke-test/**"
-      - "experiments/gpui-smoke-test/Cargo.lock"
       - ".github/workflows/gpui-smoke.yml"
   push:
     branches:
@@ -16,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   compile:
@@ -24,7 +23,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os:
+          - ubuntu-24.04
+          - windows-2025
+          - macos-26
+          - macos-26-intel
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -35,17 +38,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            libasound2-dev \
-            libfontconfig1-dev \
-            libfreetype-dev \
-            libwayland-dev \
-            libx11-dev \
-            libx11-xcb-dev \
-            libxcb-render0-dev \
-            libxcb-shape0-dev \
-            libxcb-xfixes0-dev \
-            libxkbcommon-dev \
+          sudo apt-get install -y \\
+            libasound2-dev \\
+            libfontconfig1-dev \\
+            libfreetype-dev \\
+            libwayland-dev \\
+            libx11-dev \\
+            libx11-xcb-dev \\
+            libxcb-render0-dev \\
+            libxcb-shape0-dev \\
+            libxcb-xfixes0-dev \\
+            libxkbcommon-dev \\
             libxkbcommon-x11-dev
 
       - name: Install Rust toolchain
@@ -57,24 +60,4 @@ jobs:
         run: cargo fmt --manifest-path experiments/gpui-smoke-test/Cargo.toml -- --check
 
       - name: Compile GPUI smoke test
-        shell: bash
-        run: |
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/feat/gpui-cross-platform-foundation" ]]; then
-            cargo check --manifest-path experiments/gpui-smoke-test/Cargo.toml
-          else
-            cargo check --locked --manifest-path experiments/gpui-smoke-test/Cargo.toml
-          fi
-
-      - name: Persist generated lockfile during foundation bootstrap
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/gpui-cross-platform-foundation' && matrix.os == 'ubuntu-24.04'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- experiments/gpui-smoke-test/Cargo.lock; then
-            git add experiments/gpui-smoke-test/Cargo.lock
-            git commit -m "build: regenerate GPUI smoke-test lockfile"
-            git push
-          fi
+        run: cargo check --locked --manifest-path experiments/gpui-smoke-test/Cargo.toml
