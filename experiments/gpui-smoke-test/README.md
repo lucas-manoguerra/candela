@@ -13,11 +13,11 @@ Do not add this dependency to `candela-app`, introduce `gpui_platform` from an u
 From this directory:
 
 ```sh
-cargo check --locked
+cargo check
 cargo run
 ```
 
-The first run requires network access to resolve and download the crate and its dependencies. Commit the generated `Cargo.lock` after successful resolution so the experiment is reproducible.
+The first run requires network access to resolve and download the crate and its dependencies. After the first successful resolution, keep the generated `Cargo.lock` committed and use `cargo check --locked` / `cargo run --locked` for subsequent reproducible runs.
 
 ## Platform validation
 
