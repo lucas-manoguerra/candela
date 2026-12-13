@@ -9,7 +9,7 @@ use super::{InstrumentId, Symbol};
 /// The same instrument may have multiple listings across exchanges or products.
 /// Provider-native instrument IDs and raw API categories remain adapter data;
 /// this type contains only normalized domain information.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct InstrumentListing {
     instrument_id: InstrumentId,
     exchange: Exchange,

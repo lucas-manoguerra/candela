@@ -8,6 +8,8 @@ mod listing;
 mod listing_catalog;
 mod market_catalog;
 mod symbol;
+mod trading_rules;
+mod trading_rules_catalog;
 
 pub use asset::{Asset, AssetError, AssetId};
 pub use canonical::{CanonicalInstrument, InstrumentKind};
@@ -17,3 +19,14 @@ pub use listing::InstrumentListing;
 pub use listing_catalog::{ListingCatalog, ListingCatalogError};
 pub use market_catalog::{MarketCatalog, MarketCatalogError};
 pub use symbol::Symbol;
+pub use trading_rules::{
+    InstrumentTradingRules, MinimumNotional, MinimumQuantity, PriceIncrement, QuantityIncrement,
+    RulesRevision, TradingRulesError, TradingStatus,
+};
+pub use trading_rules_catalog::TradingRulesCatalogError;
+
+#[cfg(test)]
+mod trading_rules_tests;
+
+#[cfg(test)]
+mod market_catalog_tests;
