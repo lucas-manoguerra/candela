@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use gpui::{App, Application, Context, Window, div, prelude::*};
+use gpui::{App, Context, IntoElement, Render, Window, div, prelude::*};
 
 struct SmokeTest;
 
@@ -16,11 +16,11 @@ impl Render for SmokeTest {
 }
 
 fn main() {
-    Application::new().run(|cx: &mut App| {
+    gpui_platform::application().run(|cx: &mut App| {
         cx.open_window(gpui::WindowOptions::default(), |_, cx| {
             cx.new(|_| SmokeTest)
         })
-        .expect("failed to open the GPUI smoke-test window");
+        .detach_and_log_err(cx);
 
         cx.activate(true);
     });

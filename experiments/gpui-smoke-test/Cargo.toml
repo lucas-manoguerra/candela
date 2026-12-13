@@ -8,3 +8,4 @@ publish = false
 
 [dependencies]
 gpui = "=0.3.0"
+gpui_platform = "=0.3.0"

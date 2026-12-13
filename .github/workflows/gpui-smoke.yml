@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   compile:
@@ -57,4 +57,24 @@ jobs:
         run: cargo fmt --manifest-path experiments/gpui-smoke-test/Cargo.toml -- --check
 
       - name: Compile GPUI smoke test
-        run: cargo check --locked --manifest-path experiments/gpui-smoke-test/Cargo.toml
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/feat/gpui-cross-platform-foundation" ]]; then
+            cargo check --manifest-path experiments/gpui-smoke-test/Cargo.toml
+          else
+            cargo check --locked --manifest-path experiments/gpui-smoke-test/Cargo.toml
+          fi
+
+      - name: Persist generated lockfile during foundation bootstrap
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/gpui-cross-platform-foundation' && matrix.os == 'ubuntu-24.04'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- experiments/gpui-smoke-test/Cargo.lock; then
+            git add experiments/gpui-smoke-test/Cargo.lock
+            git commit -m "build: regenerate GPUI smoke-test lockfile"
+            git push
+          fi
