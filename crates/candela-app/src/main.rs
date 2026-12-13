@@ -3,7 +3,7 @@
 mod shell;
 
 use anyhow::Result;
-use gpui::App;
+use gpui::{App, AppContext, TaskExt};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
@@ -14,14 +14,16 @@ fn main() -> Result<()> {
         "Starting Candela native desktop application"
     );
 
-    gpui_platform::application().run(|cx: &mut App| {
-        cx.open_window(gpui::WindowOptions::default(), |_, cx| {
-            cx.new(|_| shell::CandelaShell)
-        })
-        .detach_and_log_err(cx);
+    gpui_platform::application()
+        .with_quit_mode(gpui::QuitMode::LastWindowClosed)
+        .run(|cx: &mut App| {
+            cx.open_window(gpui::WindowOptions::default(), |_, cx| {
+                cx.new(|_| shell::CandelaShell)
+            })
+            .detach_and_log_err(cx);
 
-        cx.activate(true);
-    });
+            cx.activate(true);
+        });
 
     Ok(())
 }
