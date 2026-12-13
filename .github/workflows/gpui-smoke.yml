@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "experiments/gpui-smoke-test/**"
+      - "crates/candela-app/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - ".github/workflows/gpui-smoke.yml"
   push:
     branches:
@@ -46,7 +49,10 @@ jobs:
           components: rustfmt
 
       - name: Check formatting
-        run: cargo fmt --manifest-path experiments/gpui-smoke-test/Cargo.toml -- --check
+        run: cargo fmt --all -- --check
 
       - name: Compile GPUI smoke test
         run: cargo check --locked --manifest-path experiments/gpui-smoke-test/Cargo.toml
+
+      - name: Compile native desktop application
+        run: cargo check --locked -p candela-app

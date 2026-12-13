@@ -36,6 +36,8 @@ Candela is a cross-platform, native desktop market-analysis workstation being de
 
 ## Domain foundation
 
+The `candela-app` executable now starts a native GPUI 0.3.0 window with the initial workspace, watchlist, chart-area, and connection-status regions. These are structural shell surfaces; market data and chart rendering are integrated in subsequent milestones. See [ADR-0033](docs/decisions/0033-native-gpui-desktop-shell.md).
+
 The `candela-domain` crate currently provides:
 
 - Instrument identity and listing primitives (`InstrumentId`, `Symbol`, `VenueId`, and `Instrument`).

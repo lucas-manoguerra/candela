@@ -1,15 +1,25 @@
 #![forbid(unsafe_code)]
 
+mod shell;
+
 use anyhow::Result;
+use gpui::App;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
     initialize_observability()?;
-    info!(
-        component = "desktop",
-        "Candela Desktop development bootstrap started"
-    );
+    info!(component = "desktop", "Starting Candela native desktop application");
+
+    gpui_platform::application().run(|cx: &mut App| {
+        cx.open_window(gpui::WindowOptions::default(), |_, cx| {
+            cx.new(|_| shell::CandelaShell)
+        })
+        .detach_and_log_err(cx);
+
+        cx.activate(true);
+    });
+
     Ok(())
 }
 
