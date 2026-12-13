@@ -16,7 +16,7 @@ concurrency:
 jobs:
   quality:
     name: Rust quality checks (Linux)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -30,6 +30,8 @@ jobs:
           components: rustfmt, clippy
       - name: Refresh GPUI lockfiles
         run: |
+          cargo update -p serde
+          cargo update --manifest-path experiments/gpui-smoke-test/Cargo.toml -p serde
           cargo check -p candela-app
           cargo check --manifest-path experiments/gpui-smoke-test/Cargo.toml
           git config user.name "github-actions[bot]"
@@ -58,7 +60,7 @@ jobs:
 
   msrv:
     name: Minimum supported Rust (1.100.1, Linux)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
