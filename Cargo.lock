@@ -863,6 +863,7 @@ dependencies = [
  "candela-domain",
  "fs4",
  "rusqlite",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

@@ -11,9 +11,13 @@ mod provider_message_store;
 mod sqlite_schema;
 mod sqlite_store;
 mod trade_sequence_store;
+mod workspace_state_store;
 
 pub use error::StorageError;
 pub use persistent_projection::{IngestedTradeUpdate, NewTrade, SqliteMarketTradeProjection};
 pub use provider_message::{
     IngestedTradeDisposition, ProviderMessageId, ProviderMessageIdError, ProviderMessageKey,
+};
+pub use workspace_state_store::{
+    SqliteWorkspaceStateStore, StoredWorkspaceState, WorkspaceStateError,
 };
