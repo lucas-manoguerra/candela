@@ -19,8 +19,8 @@ fn main() -> Result<()> {
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
             gpui::init(cx);
-            gpui::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| shell::CandelaShell::default())
+            gpui::open_window(gpui::WindowOptions::default(), cx, |window, cx| {
+                cx.new(|cx| shell::CandelaShell::new(window, cx))
             })
             .detach_and_log_err(cx);
 
