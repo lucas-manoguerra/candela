@@ -1,15 +1,23 @@
 #![allow(clippy::module_name_repetitions)]
 
-use std::rc::Rc;
+use std::{
+    rc::Rc,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
 
+use candela_storage::SqliteWorkspaceStateStore;
 use gpui::{
     App, AppContext, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
     Subscription, Window,
     component::{
         button::{Button, ButtonVariants},
         dock::{
-            BasePanel, DockArea, DockLayout, DockPlacement, DockSkin, Panel, PanelEvent,
-            panel_handle,
+            BasePanel, DockArea, DockAreaState, DockEvent, DockLayout, DockPlacement, DockSkin,
+            Panel, PanelEvent, panel_handle, register_panel,
         },
         theme::Theme,
     },
@@ -17,6 +25,15 @@ use gpui::{
     prelude::*,
     px,
 };
+use tracing::{error, warn};
+
+const CHART_PANEL: &str = "CandelaChartWorkspace";
+const WATCHLIST_PANEL: &str = "CandelaWatchlist";
+const DETAILS_PANEL: &str = "CandelaInstrumentDetails";
+const WORKSPACE_ID: &str = "default";
+const WORKSPACE_SCHEMA_VERSION: u32 = 1;
+const DOCK_LAYOUT_VERSION: usize = 1;
+const AUTOSAVE_DEBOUNCE: Duration = Duration::from_millis(750);
 
 /// A small native workspace panel. Feature-specific behavior will be composed
 /// into these panels without coupling it to the application shell.
@@ -76,21 +93,129 @@ impl Render for WorkspacePanel {
     }
 }
 
+fn register_workspace_panels(cx: &mut App) {
+    register_panel(cx, CHART_PANEL, |_, _, cx| {
+        panel_handle(cx.new(|cx| {
+            WorkspacePanel::new(
+                CHART_PANEL,
+                "Espacio de gráficos",
+                "Selecciona un instrumento para comenzar el análisis.",
+                cx,
+            )
+        }))
+    });
+    register_panel(cx, WATCHLIST_PANEL, |_, _, cx| {
+        panel_handle(cx.new(|cx| {
+            WorkspacePanel::new(
+                WATCHLIST_PANEL,
+                "Lista de seguimiento",
+                "Tus instrumentos favoritos aparecerán aquí.",
+                cx,
+            )
+        }))
+    });
+    register_panel(cx, DETAILS_PANEL, |_, _, cx| {
+        panel_handle(cx.new(|cx| {
+            WorkspacePanel::new(
+                DETAILS_PANEL,
+                "Información del instrumento",
+                "Los datos y propiedades del instrumento seleccionado aparecerán aquí.",
+                cx,
+            )
+        }))
+    });
+}
+
 /// Native application root. The dock owns workspace composition and panel
 /// interactions; the shell owns only application-level chrome.
 pub(crate) struct CandelaShell {
     dock_area: gpui::Entity<DockArea>,
     _dock_skin: Rc<DockSkin>,
     _appearance_subscription: Option<Subscription>,
+    store: Option<Arc<Mutex<SqliteWorkspaceStateStore>>>,
+    generation: Arc<AtomicU64>,
 }
 
 impl CandelaShell {
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (dock_area, dock_skin) = DockSkin::dock_area("candela-workspace", Some(1), window, cx);
+    pub(crate) fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        restored_state: Option<DockAreaState>,
+        store: Option<Arc<Mutex<SqliteWorkspaceStateStore>>>,
+        generation: Arc<AtomicU64>,
+    ) -> Self {
+        register_workspace_panels(cx);
+        let (dock_area, dock_skin) =
+            DockSkin::dock_area("candela-workspace", Some(DOCK_LAYOUT_VERSION), window, cx);
 
+        Self::install_default_layout(&dock_area, window, cx);
+
+        if let Some(state) = restored_state {
+            if let Err(error) =
+                dock_area.update(cx, |area, cx| area.load(state, window, cx))
+            {
+                warn!(%error, "Could not restore workspace layout; keeping the default layout");
+            }
+        }
+
+        let shell = Self {
+            dock_area: dock_area.clone(),
+            _dock_skin: dock_skin,
+            _appearance_subscription: None,
+            store,
+            generation,
+        };
+
+        cx.subscribe_in(
+            &dock_area,
+            window,
+            |this, dock_area, event: &DockEvent, window, cx| {
+                if matches!(event, DockEvent::LayoutChanged) {
+                    this.schedule_workspace_save(dock_area, window, cx);
+                }
+            },
+        )
+        .detach();
+
+        cx.on_app_quit({
+            let dock_area = dock_area.clone();
+            let store = shell.store.clone();
+            let generation = shell.generation.clone();
+            move |_, cx| {
+                generation.fetch_add(1, Ordering::AcqRel);
+                let Some(store) = store else {
+                    return;
+                };
+                let state = dock_area.read(cx).dump(cx);
+                match serde_json::to_string(&state) {
+                    Ok(json) => {
+                        cx.background_executor()
+                            .spawn(async move {
+                                save_snapshot(&store, WORKSPACE_ID, WORKSPACE_SCHEMA_VERSION, &json);
+                            })
+                            .detach();
+                    }
+                    Err(error) => error!(%error, "Could not serialize final workspace state"),
+                }
+            }
+        })
+        .detach();
+
+        if shell.store.is_some() {
+            shell.schedule_workspace_save(&dock_area, window, cx);
+        }
+
+        shell
+    }
+
+    fn install_default_layout(
+        dock_area: &gpui::Entity<DockArea>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let chart = cx.new(|cx| {
             WorkspacePanel::new(
-                "CandelaChartWorkspace",
+                CHART_PANEL,
                 "Espacio de gráficos",
                 "Selecciona un instrumento para comenzar el análisis.",
                 cx,
@@ -98,7 +223,7 @@ impl CandelaShell {
         });
         let watchlist = cx.new(|cx| {
             WorkspacePanel::new(
-                "CandelaWatchlist",
+                WATCHLIST_PANEL,
                 "Lista de seguimiento",
                 "Tus instrumentos favoritos aparecerán aquí.",
                 cx,
@@ -106,7 +231,7 @@ impl CandelaShell {
         });
         let details = cx.new(|cx| {
             WorkspacePanel::new(
-                "CandelaInstrumentDetails",
+                DETAILS_PANEL,
                 "Información del instrumento",
                 "Los datos y propiedades del instrumento seleccionado aparecerán aquí.",
                 cx,
@@ -115,12 +240,10 @@ impl CandelaShell {
 
         dock_area.update(cx, |area, cx| {
             area.set_center(
-                DockLayout::v_split()
-                    .child(DockLayout::tabs().panel_view(panel_handle(chart), cx), None),
+                DockLayout::v_split().child(DockLayout::tabs().panel_view(panel_handle(chart), cx), None),
                 window,
                 cx,
             );
-
             area.set_dock(
                 DockPlacement::Left,
                 DockLayout::v_split().child(
@@ -131,7 +254,6 @@ impl CandelaShell {
                 cx,
             );
             area.set_dock_size(DockPlacement::Left, px(260.), window, cx);
-
             area.set_dock(
                 DockPlacement::Right,
                 DockLayout::v_split().child(
@@ -143,12 +265,75 @@ impl CandelaShell {
             );
             area.set_dock_size(DockPlacement::Right, px(280.), window, cx);
         });
+    }
 
-        Self {
-            dock_area,
-            _dock_skin: dock_skin,
-            _appearance_subscription: None,
-        }
+    fn schedule_workspace_save(
+        &mut self,
+        dock_area: &gpui::Entity<DockArea>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(store) = self.store.clone() else {
+            return;
+        };
+        let generation = self.generation.clone();
+        let ticket = generation.fetch_add(1, Ordering::AcqRel) + 1;
+        let dock_area = dock_area.clone();
+
+        cx.spawn_in(window, async move |this, window| {
+            window
+                .background_executor()
+                .timer(AUTOSAVE_DEBOUNCE)
+                .await;
+
+            if generation.load(Ordering::Acquire) != ticket {
+                return;
+            }
+
+            let _ = this.update_in(window, |_, _, cx| {
+                let state = dock_area.read(cx).dump(cx);
+                match serde_json::to_string(&state) {
+                    Ok(json) => {
+                        let generation = generation.clone();
+                        cx.background_executor()
+                            .spawn(async move {
+                                if generation.load(Ordering::Acquire) == ticket {
+                                    save_snapshot(
+                                        &store,
+                                        WORKSPACE_ID,
+                                        WORKSPACE_SCHEMA_VERSION,
+                                        &json,
+                                    );
+                                }
+                            })
+                            .detach();
+                    }
+                    Err(error) => error!(%error, "Could not serialize workspace state"),
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+fn save_snapshot(
+    store: &Arc<Mutex<SqliteWorkspaceStateStore>>,
+    workspace_id: &str,
+    schema_version: u32,
+    json: &str,
+) {
+    let result = store
+        .lock()
+        .map_err(|error| error.to_string())
+        .and_then(|mut store| {
+            store
+                .save(workspace_id, schema_version, json)
+                .map_err(|error| error.to_string())
+        });
+
+    match result {
+        Ok(revision) => info!(revision, "Persisted workspace layout"),
+        Err(error) => error!(%error, "Could not persist workspace layout"),
     }
 }
 
