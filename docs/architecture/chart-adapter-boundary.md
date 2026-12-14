@@ -77,7 +77,7 @@ The domain stores prices and volumes as exact decimal values. The chart library'
 ## Follow-up work (separate issues)
 
 1. **Add the chart dependency.** Pin the reviewed `candela-chart` revision in `candela-app` and compile a minimal import-only integration. Keep ownership in `crates/candela-app/Cargo.toml`.
-3. **Implement scene translation.** Add a GPUI-specific renderer under `crates/candela-app/src/chart/`; test every primitive, alpha, dash pattern, painter order, clipping, and resize behavior.
+2. **Implement scene translation.** Add a GPUI-specific renderer under `crates/candela-app/src/chart/`; test every primitive, alpha, dash pattern, painter order, clipping, and resize behavior.
 4. **Connect chart state and input.** Integrate series/domain/index-map lifecycle, viewport/layout invalidation, and GPUI input routing in the chart panel. Keep this separate from the first renderer proof.
 5. **Define typography and unsupported-feature contracts.** Create chart-library issues for any reusable text or clipping semantics; do not add GPUI types to `candela-chart`.
 
