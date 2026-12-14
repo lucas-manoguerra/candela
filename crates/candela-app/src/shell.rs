@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, px,
+    App, AppContext, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
     Subscription, Window,
     component::{
         button::{Button, ButtonVariants},
@@ -15,6 +15,7 @@ use gpui::{
     },
     div,
     prelude::*,
+    px,
 };
 
 /// A small native workspace panel. Feature-specific behavior will be composed
