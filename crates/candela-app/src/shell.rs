@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
+    App, AppContext, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, px,
     Subscription, Window,
     component::{
         button::{Button, ButtonVariants},
@@ -85,8 +85,7 @@ pub(crate) struct CandelaShell {
 
 impl CandelaShell {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (dock_area, dock_skin) =
-            DockSkin::dock_area("candela-workspace", Some(1), window, cx);
+        let (dock_area, dock_skin) = DockSkin::dock_area("candela-workspace", Some(1), window, cx);
 
         let chart = cx.new(|cx| {
             WorkspacePanel::new(
@@ -123,8 +122,10 @@ impl CandelaShell {
 
             area.set_dock(
                 DockPlacement::Left,
-                DockLayout::v_split()
-                    .child(DockLayout::tabs().panel_view(panel_handle(watchlist), cx), None),
+                DockLayout::v_split().child(
+                    DockLayout::tabs().panel_view(panel_handle(watchlist), cx),
+                    None,
+                ),
                 window,
                 cx,
             );
@@ -132,8 +133,10 @@ impl CandelaShell {
 
             area.set_dock(
                 DockPlacement::Right,
-                DockLayout::v_split()
-                    .child(DockLayout::tabs().panel_view(panel_handle(details), cx), None),
+                DockLayout::v_split().child(
+                    DockLayout::tabs().panel_view(panel_handle(details), cx),
+                    None,
+                ),
                 window,
                 cx,
             );
@@ -182,12 +185,7 @@ impl Render for CandelaShell {
                             .label("Buscar instrumento"),
                     ),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.dock_area.clone()),
-            )
+            .child(div().flex_1().min_h_0().child(self.dock_area.clone()))
             .child(
                 div()
                     .flex()
