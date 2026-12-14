@@ -1,75 +1,42 @@
-#![allow(clippy::module_name_repetitions)]
+#![forbid(unsafe_code)]
 
-use gpui::{
-    Context, IntoElement, Render, Window,
-    component::{
-        button::{Button, ButtonVariants},
-        theme::Theme,
-    },
-    div,
-    prelude::*,
-};
+mod shell;
 
-/// Native application root. Feature modules will be composed here as they land.
-pub(crate) struct CandelaShell;
+use anyhow::Result;
+use gpui::{App, AppContext, TaskExt};
+use tracing::info;
+use tracing_subscriber::EnvFilter;
 
-impl Render for CandelaShell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::global(cx);
+fn main() -> Result<()> {
+    initialize_observability()?;
+    info!(
+        component = "desktop",
+        "Starting Candela native desktop application"
+    );
 
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .bg(theme.title_bar)
-                    .text_color(theme.foreground)
-                    .child("Candela")
-                    .child("  ·  Terminal de análisis")
-                    .child(
-                        Button::new("instrument-search")
-                            .primary()
-                            .label("Buscar instrumento"),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .bg(theme.sidebar)
-                            .text_color(theme.sidebar_foreground)
-                            .child("Lista de seguimiento")
-                            .child("Los instrumentos aparecerán aquí."),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .items_center()
-                            .justify_center()
-                            .bg(theme.background)
-                            .text_color(theme.foreground)
-                            .child("Espacio de gráficos")
-                            .child("Selecciona un instrumento para comenzar el análisis."),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .bg(theme.status_bar)
-                    .text_color(theme.foreground)
-                    .child("Datos de mercado: desconectados"),
-            )
-    }
+    gpui::application()
+        .with_assets(gpui::assets::Assets)
+        .with_quit_mode(gpui::QuitMode::LastWindowClosed)
+        .run(|cx: &mut App| {
+            gpui::init(cx);
+            gpui::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| shell::CandelaShell::default())
+            })
+            .detach_and_log_err(cx);
+
+            cx.activate(true);
+        });
+
+    Ok(())
+}
+
+fn initialize_observability() -> Result<()> {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .try_init()
+        .map_err(anyhow::Error::msg)?;
+
+    Ok(())
 }
