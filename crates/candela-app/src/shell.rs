@@ -151,9 +151,7 @@ impl CandelaShell {
         Self::install_default_layout(&dock_area, window, cx);
 
         if let Some(state) = restored_state {
-            if let Err(error) =
-                dock_area.update(cx, |area, cx| area.load(state, window, cx))
-            {
+            if let Err(error) = dock_area.update(cx, |area, cx| area.load(state, window, cx)) {
                 warn!(%error, "Could not restore workspace layout; keeping the default layout");
             }
         }
