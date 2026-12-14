@@ -150,10 +150,10 @@ impl CandelaShell {
 
         Self::install_default_layout(&dock_area, window, cx);
 
-        if let Some(state) = restored_state {
-            if let Err(error) = dock_area.update(cx, |area, cx| area.load(state, window, cx)) {
-                warn!(%error, "Could not restore workspace layout; keeping the default layout");
-            }
+        if let Some(state) = restored_state
+            && let Err(error) = dock_area.update(cx, |area, cx| area.load(state, window, cx))
+        {
+            warn!(%error, "Could not restore workspace layout; keeping the default layout");
         }
 
         let mut shell = Self {
@@ -326,10 +326,10 @@ fn save_snapshot(
         .lock()
         .map_err(|error| error.to_string())
         .and_then(|mut store| {
-            if let Some((generation, expected)) = expected_generation {
-                if generation.load(Ordering::Acquire) != expected {
-                    return Ok(None);
-                }
+            if let Some((generation, expected)) = expected_generation
+                && generation.load(Ordering::Acquire) != expected
+            {
+                return Ok(None);
             }
 
             store
