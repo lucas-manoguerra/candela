@@ -10,4 +10,5 @@ description = "Durable infrastructure adapters for Candela domain state"
 candela-domain = { path = "../candela-domain" }
 fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
+serde_json.workspace = true
 thiserror.workspace = true
