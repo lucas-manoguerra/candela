@@ -191,7 +191,7 @@ impl CandelaShell {
                     Ok(json) => {
                         cx.background_executor()
                             .spawn(async move {
-                                save_snapshot(&store, WORKSPACE_ID, WORKSPACE_SCHEMA_VERSION, &json);
+                                save_snapshot(&store, WORKSPACE_ID, WORKSPACE_SCHEMA_VERSION, &json, None);
                             })
                             .detach();
                     }
@@ -303,6 +303,7 @@ impl CandelaShell {
                                         WORKSPACE_ID,
                                         WORKSPACE_SCHEMA_VERSION,
                                         &json,
+                                        Some((generation.clone(), ticket)),
                                     );
                                 }
                             })
@@ -321,18 +322,27 @@ fn save_snapshot(
     workspace_id: &str,
     schema_version: u32,
     json: &str,
+    expected_generation: Option<(Arc<AtomicU64>, u64)>,
 ) {
     let result = store
         .lock()
         .map_err(|error| error.to_string())
         .and_then(|mut store| {
+            if let Some((generation, expected)) = expected_generation {
+                if generation.load(Ordering::Acquire) != expected {
+                    return Ok(None);
+                }
+            }
+
             store
                 .save(workspace_id, schema_version, json)
+                .map(Some)
                 .map_err(|error| error.to_string())
         });
 
     match result {
-        Ok(revision) => info!(revision, "Persisted workspace layout"),
+        Ok(Some(revision)) => info!(revision, "Persisted workspace layout"),
+        Ok(None) => {}
         Err(error) => error!(%error, "Could not persist workspace layout"),
     }
 }
