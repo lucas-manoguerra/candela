@@ -20,9 +20,9 @@ impl Render for CandelaShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self._appearance_subscription.is_none() {
             Theme::sync_system_appearance(Some(window), cx);
-            self._appearance_subscription = Some(window.observe_window_appearance(
-                |window, cx| Theme::sync_system_appearance(Some(window), cx),
-            ));
+            self._appearance_subscription = Some(window.observe_window_appearance(|window, cx| {
+                Theme::sync_system_appearance(Some(window), cx)
+            }));
         }
 
         let theme = Theme::global(cx);
