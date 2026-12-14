@@ -50,10 +50,12 @@ impl SqliteWorkspaceStateStore {
     /// Opens or creates a file-backed workspace database.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, WorkspaceStateError> {
         let path = path.as_ref();
-        if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent).map_err(|error| {
-                rusqlite::Error::ToSqlConversionFailure(Box::new(error))
-            })?;
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
         }
         let connection = Connection::open(path)?;
         Self::from_connection(connection)
@@ -93,7 +95,12 @@ impl SqliteWorkspaceStateStore {
                 |row| {
                     let schema_version: i64 = row.get(1)?;
                     let revision: i64 = row.get(2)?;
-                    Ok((row.get::<_, String>(0)?, schema_version, revision, row.get::<_, String>(3)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        schema_version,
+                        revision,
+                        row.get::<_, String>(3)?,
+                    ))
                 },
             )
             .optional()?
@@ -125,7 +132,9 @@ impl SqliteWorkspaceStateStore {
             return Err(WorkspaceStateError::InvalidSchemaVersion);
         }
         let _: serde_json::Value = serde_json::from_str(state_json)?;
-        let transaction = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let current: Option<i64> = transaction
             .query_row(
                 "SELECT revision FROM workspace_states WHERE workspace_id = ?1",
@@ -133,7 +142,9 @@ impl SqliteWorkspaceStateStore {
                 |row| row.get(0),
             )
             .optional()?;
-        let revision = current.unwrap_or(0).checked_add(1)
+        let revision = current
+            .unwrap_or(0)
+            .checked_add(1)
             .ok_or(WorkspaceStateError::InvalidRevision)?;
         transaction.execute(
             "INSERT INTO workspace_states (workspace_id, schema_version, revision, state_json)
@@ -143,7 +154,12 @@ impl SqliteWorkspaceStateStore {
                  revision = excluded.revision,
                  state_json = excluded.state_json,
                  updated_at = CURRENT_TIMESTAMP",
-            params![workspace_id, i64::from(schema_version), revision, state_json],
+            params![
+                workspace_id,
+                i64::from(schema_version),
+                revision,
+                state_json
+            ],
         )?;
         transaction.commit()?;
         u64::try_from(revision).map_err(|_| WorkspaceStateError::InvalidRevision)
@@ -175,7 +191,9 @@ mod tests {
     fn saves_and_loads_versioned_snapshots_with_monotonic_revisions() {
         let mut store = SqliteWorkspaceStateStore::open_in_memory().unwrap();
         let first = store.save("default", 1, r#"{"panels":["chart"]}"#).unwrap();
-        let second = store.save("default", 2, r#"{"panels":["chart","watchlist"]}"#).unwrap();
+        let second = store
+            .save("default", 2, r#"{"panels":["chart","watchlist"]}"#)
+            .unwrap();
 
         assert_eq!((first, second), (1, 2));
         let state = store.load("default").unwrap().unwrap();
@@ -195,9 +213,18 @@ mod tests {
     #[test]
     fn rejects_invalid_identifiers_versions_and_json() {
         let mut store = SqliteWorkspaceStateStore::open_in_memory().unwrap();
-        assert!(matches!(store.save(" ", 1, "{}"), Err(WorkspaceStateError::EmptyWorkspaceId)));
-        assert!(matches!(store.save("default", 0, "{}"), Err(WorkspaceStateError::InvalidSchemaVersion)));
-        assert!(matches!(store.save("default", 1, "{"), Err(WorkspaceStateError::InvalidJson(_))));
+        assert!(matches!(
+            store.save(" ", 1, "{}"),
+            Err(WorkspaceStateError::EmptyWorkspaceId)
+        ));
+        assert!(matches!(
+            store.save("default", 0, "{}"),
+            Err(WorkspaceStateError::InvalidSchemaVersion)
+        ));
+        assert!(matches!(
+            store.save("default", 1, "{"),
+            Err(WorkspaceStateError::InvalidJson(_))
+        ));
     }
 
     #[test]
