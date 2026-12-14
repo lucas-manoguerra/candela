@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod shell;
+mod workspace;
 
 use anyhow::Result;
 use gpui::{App, AppContext, TaskExt};
@@ -14,13 +15,19 @@ fn main() -> Result<()> {
         "Starting Candela native desktop application"
     );
 
+    let persistence = workspace::WorkspacePersistence::open();
+
     gpui::application()
         .with_assets(gpui::assets::Assets)
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
-        .run(|cx: &mut App| {
+        .run(move |cx: &mut App| {
             gpui::init(cx);
-            gpui::open_window(gpui::WindowOptions::default(), cx, |window, cx| {
-                cx.new(|cx| shell::CandelaShell::new(window, cx))
+            let restored_state = persistence.restored_state.clone();
+            let store = persistence.store.clone();
+            let generation = persistence.generation.clone();
+
+            gpui::open_window(gpui::WindowOptions::default(), cx, move |window, cx| {
+                cx.new(|cx| shell::CandelaShell::new(window, cx, restored_state, store, generation))
             })
             .detach_and_log_err(cx);
 
