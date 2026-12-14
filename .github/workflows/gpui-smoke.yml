@@ -40,6 +40,13 @@ jobs:
       - name: Install Linux native dependencies
         if: runner.os == 'Linux'
         run: |
+          # Hosted images may contain unrelated third-party APT feeds that return
+          # errors (for example, an expired/blocked Microsoft package feed).
+          # Disable only those feeds for this ephemeral runner; Ubuntu remains enabled.
+          while IFS= read -r source; do
+            sudo mv "$source" "$source.disabled"
+          done < <(grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
+
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libfontconfig1-dev libfreetype-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev
 
