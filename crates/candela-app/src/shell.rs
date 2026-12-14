@@ -1,7 +1,7 @@
 #![allow(clippy::module_name_repetitions)]
 
 use gpui::{
-    Context, IntoElement, Render, Window,
+    Context, IntoElement, Render, Subscription, Window,
     component::{
         button::{Button, ButtonVariants},
         theme::Theme,
@@ -11,10 +11,20 @@ use gpui::{
 };
 
 /// Native application root. Feature modules will be composed here as they land.
-pub(crate) struct CandelaShell;
+#[derive(Default)]
+pub(crate) struct CandelaShell {
+    _appearance_subscription: Option<Subscription>,
+}
 
 impl Render for CandelaShell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self._appearance_subscription.is_none() {
+            Theme::sync_system_appearance(Some(window), cx);
+            self._appearance_subscription = Some(window.observe_window_appearance(
+                |window, cx| Theme::sync_system_appearance(Some(window), cx),
+            ));
+        }
+
         let theme = Theme::global(cx);
 
         div()
