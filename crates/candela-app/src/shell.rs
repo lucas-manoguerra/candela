@@ -156,7 +156,7 @@ impl CandelaShell {
             }
         }
 
-        let shell = Self {
+        let mut shell = Self {
             dock_area: dock_area.clone(),
             _dock_skin: dock_skin,
             _appearance_subscription: None,
@@ -181,10 +181,10 @@ impl CandelaShell {
             let generation = shell.generation.clone();
             move |_, cx| {
                 generation.fetch_add(1, Ordering::AcqRel);
-                let snapshot = store.and_then(|store| {
+                let snapshot = store.as_ref().and_then(|store| {
                     let state = dock_area.read(cx).dump(cx);
                     match serde_json::to_string(&state) {
-                        Ok(json) => Some((store, json)),
+                        Ok(json) => Some((Arc::clone(store), json)),
                         Err(error) => {
                             error!(%error, "Could not serialize final workspace state");
                             None
