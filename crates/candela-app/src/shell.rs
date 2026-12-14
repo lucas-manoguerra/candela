@@ -2,7 +2,10 @@
 
 use gpui::{
     Context, IntoElement, Render, Window,
-    component::button::{Button, ButtonVariants},
+    component::{
+        button::{Button, ButtonVariants},
+        theme::Theme,
+    },
     div,
     prelude::*,
 };
@@ -11,15 +14,21 @@ use gpui::{
 pub(crate) struct CandelaShell;
 
 impl Render for CandelaShell {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::global(cx);
+
         div()
             .flex()
             .flex_col()
             .size_full()
+            .bg(theme.background)
+            .text_color(theme.foreground)
             .child(
                 div()
                     .flex()
                     .items_center()
+                    .bg(theme.title_bar)
+                    .text_color(theme.foreground)
                     .child("Candela")
                     .child("  ·  Terminal de análisis")
                     .child(
@@ -36,6 +45,8 @@ impl Render for CandelaShell {
                         div()
                             .flex()
                             .flex_col()
+                            .bg(theme.sidebar)
+                            .text_color(theme.sidebar_foreground)
                             .child("Lista de seguimiento")
                             .child("Los instrumentos aparecerán aquí."),
                     )
@@ -46,6 +57,8 @@ impl Render for CandelaShell {
                             .flex_1()
                             .items_center()
                             .justify_center()
+                            .bg(theme.background)
+                            .text_color(theme.foreground)
                             .child("Espacio de gráficos")
                             .child("Selecciona un instrumento para comenzar el análisis."),
                     ),
@@ -54,6 +67,8 @@ impl Render for CandelaShell {
                 div()
                     .flex()
                     .items_center()
+                    .bg(theme.status_bar)
+                    .text_color(theme.foreground)
                     .child("Datos de mercado: desconectados"),
             )
     }
