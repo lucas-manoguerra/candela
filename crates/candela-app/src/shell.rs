@@ -194,13 +194,7 @@ impl CandelaShell {
 
                 async move {
                     if let Some((store, json)) = snapshot {
-                        save_snapshot(
-                            &store,
-                            WORKSPACE_ID,
-                            WORKSPACE_SCHEMA_VERSION,
-                            &json,
-                            None,
-                        );
+                        save_snapshot(&store, WORKSPACE_ID, WORKSPACE_SCHEMA_VERSION, &json, None);
                     }
                 }
             }
