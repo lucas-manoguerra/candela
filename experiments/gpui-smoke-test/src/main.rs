@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use gpui::{App, Context, IntoElement, Render, Window, div, prelude::*};
+use gpui::{App, AppContext, Context, IntoElement, Render, TaskExt, Window, component::label::Label, div, prelude::*};
 
 struct SmokeTest;
 
@@ -11,17 +11,20 @@ impl Render for SmokeTest {
             .size_full()
             .items_center()
             .justify_center()
-            .child("Candela · GPUI cross-platform smoke test")
+            .child(Label::new("Candela · GPUI Kit cross-platform smoke test"))
     }
 }
 
 fn main() {
-    gpui_platform::application().run(|cx: &mut App| {
-        cx.open_window(gpui::WindowOptions::default(), |_, cx| {
-            cx.new(|_| SmokeTest)
-        })
-        .detach_and_log_err(cx);
+    gpui::application()
+        .with_assets(gpui::assets::Assets)
+        .run(|cx: &mut App| {
+            gpui::init(cx);
+            gpui::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| SmokeTest)
+            })
+            .detach_and_log_err(cx);
 
-        cx.activate(true);
-    });
+            cx.activate(true);
+        });
 }

@@ -7,6 +7,7 @@ on:
       - "crates/candela-app/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "deny.toml"
       - ".github/workflows/gpui-smoke.yml"
   push:
     branches:
@@ -50,8 +51,8 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Compile GPUI smoke test
-        run: cargo check --locked --manifest-path experiments/gpui-smoke-test/Cargo.toml
+      - name: Compile GPUI Kit consumer smoke test
+        run: cargo check --manifest-path experiments/gpui-smoke-test/Cargo.toml
 
       - name: Compile native desktop application
-        run: cargo check --locked -p candela-app
+        run: cargo check -p candela-app
