@@ -181,25 +181,27 @@ impl CandelaShell {
             let generation = shell.generation.clone();
             move |_, cx| {
                 generation.fetch_add(1, Ordering::AcqRel);
-                let Some(store) = store else {
-                    return;
-                };
-                let state = dock_area.read(cx).dump(cx);
-                match serde_json::to_string(&state) {
-                    Ok(json) => {
-                        cx.background_executor()
-                            .spawn(async move {
-                                save_snapshot(
-                                    &store,
-                                    WORKSPACE_ID,
-                                    WORKSPACE_SCHEMA_VERSION,
-                                    &json,
-                                    None,
-                                );
-                            })
-                            .detach();
+                let snapshot = store.and_then(|store| {
+                    let state = dock_area.read(cx).dump(cx);
+                    match serde_json::to_string(&state) {
+                        Ok(json) => Some((store, json)),
+                        Err(error) => {
+                            error!(%error, "Could not serialize final workspace state");
+                            None
+                        }
                     }
-                    Err(error) => error!(%error, "Could not serialize final workspace state"),
+                });
+
+                async move {
+                    if let Some((store, json)) = snapshot {
+                        save_snapshot(
+                            &store,
+                            WORKSPACE_ID,
+                            WORKSPACE_SCHEMA_VERSION,
+                            &json,
+                            None,
+                        );
+                    }
                 }
             }
         })
