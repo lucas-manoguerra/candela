@@ -69,15 +69,14 @@ The domain stores prices and volumes as exact decimal values. The chart library'
 ## Current integration constraints and open gaps
 
 - The current app shell is a GPUI-based composition root with placeholder panels; no chart dependency or chart adapter exists yet.
-- The current app manifest selects `gpui-kit` from a pinned Git revision. ADR-0002 says the target is the official `gpui = "=0.3.0"` package. Resolve this distribution/version-policy mismatch in a separate decision before implementing renderer calls; do not infer API compatibility between the fork and official package.
+- The app-facing component layer is GPUI Kit pinned to immutable revision `dc8c190254a760486632b5a8f819ae7d9e360c2d`, while the runtime baseline remains the official GPUI 0.3.0 API. ADR-0073 records this distinction and the dependency-graph validation policy. Treat the facade revision and runtime version as separate pinned decisions; do not infer compatibility with other GPUI Kit or GPUI Pre releases.
 - `candela-chart` is an unpublished, independent crate at version `0.1.0`. Pin an immutable revision in the app dependency and update it deliberately.
 - The scene API has no renderer callback, GPU resource lifecycle, font metrics, text alignment, or general scene-level clip metadata. Those concerns belong in the app adapter unless a reusable renderer-neutral contract is required by more than one frontend.
-- The current `candela-chart` main branch may not yet contain work that remains in open pull requests. In particular, the Baseline Series builder is proposed in its own stacked PR and must be treated as unavailable to the app until its contract and implementation are integrated.
+- The Baseline Series contract and `BaselineSceneBuilder` implementation, including edge-case integration coverage, are now integrated in `candela-chart` main. The app may rely on that public surface at the reviewed chart-library revision.
 
 ## Follow-up work (separate issues)
 
-1. **Resolve GPUI distribution policy.** Reconcile the app's pinned `gpui-kit` dependency with ADR-0002's official-package decision; verify the chosen version against the existing shell and supported platforms.
-2. **Add the chart dependency.** Pin the reviewed `candela-chart` revision in `candela-app` and compile a minimal import-only integration. Keep ownership in `crates/candela-app/Cargo.toml`.
+1. **Add the chart dependency.** Pin the reviewed `candela-chart` revision in `candela-app` and compile a minimal import-only integration. Keep ownership in `crates/candela-app/Cargo.toml`.
 3. **Implement scene translation.** Add a GPUI-specific renderer under `crates/candela-app/src/chart/`; test every primitive, alpha, dash pattern, painter order, clipping, and resize behavior.
 4. **Connect chart state and input.** Integrate series/domain/index-map lifecycle, viewport/layout invalidation, and GPUI input routing in the chart panel. Keep this separate from the first renderer proof.
 5. **Define typography and unsupported-feature contracts.** Create chart-library issues for any reusable text or clipping semantics; do not add GPUI types to `candela-chart`.
