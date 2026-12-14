@@ -20,7 +20,7 @@ fn main() -> Result<()> {
         .run(|cx: &mut App| {
             gpui::init(cx);
             gpui::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| shell::CandelaShell)
+                cx.new(|_| shell::CandelaShell::default())
             })
             .detach_and_log_err(cx);
 
