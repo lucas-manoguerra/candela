@@ -2,10 +2,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{
-        Arc, Mutex,
-        atomic::AtomicU64,
-    },
+    sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
 use candela_storage::SqliteWorkspaceStateStore;
@@ -32,7 +29,9 @@ impl WorkspacePersistence {
     pub(crate) fn open() -> Self {
         let generation = Arc::new(AtomicU64::new(0));
         let Some(path) = workspace_database_path() else {
-            warn!("Could not determine the Candela application data directory; workspace persistence is disabled");
+            warn!(
+                "Could not determine the Candela application data directory; workspace persistence is disabled"
+            );
             return Self {
                 restored_state: None,
                 store: None,
@@ -65,7 +64,10 @@ impl WorkspacePersistence {
                 Ok(Some(snapshot)) => {
                     match serde_json::from_str::<DockAreaState>(&snapshot.state_json) {
                         Ok(state) if state.version == Some(DOCK_LAYOUT_VERSION) => {
-                            info!(revision = snapshot.revision, "Restored saved workspace layout");
+                            info!(
+                                revision = snapshot.revision,
+                                "Restored saved workspace layout"
+                            );
                             (Some(state), true)
                         }
                         Ok(state) => {

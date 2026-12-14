@@ -191,7 +191,13 @@ impl CandelaShell {
                     Ok(json) => {
                         cx.background_executor()
                             .spawn(async move {
-                                save_snapshot(&store, WORKSPACE_ID, WORKSPACE_SCHEMA_VERSION, &json, None);
+                                save_snapshot(
+                                    &store,
+                                    WORKSPACE_ID,
+                                    WORKSPACE_SCHEMA_VERSION,
+                                    &json,
+                                    None,
+                                );
                             })
                             .detach();
                     }
@@ -240,7 +246,8 @@ impl CandelaShell {
 
         dock_area.update(cx, |area, cx| {
             area.set_center(
-                DockLayout::v_split().child(DockLayout::tabs().panel_view(panel_handle(chart), cx), None),
+                DockLayout::v_split()
+                    .child(DockLayout::tabs().panel_view(panel_handle(chart), cx), None),
                 window,
                 cx,
             );
@@ -281,10 +288,7 @@ impl CandelaShell {
         let dock_area = dock_area.clone();
 
         cx.spawn_in(window, async move |this, window| {
-            window
-                .background_executor()
-                .timer(AUTOSAVE_DEBOUNCE)
-                .await;
+            window.background_executor().timer(AUTOSAVE_DEBOUNCE).await;
 
             if generation.load(Ordering::Acquire) != ticket {
                 return;

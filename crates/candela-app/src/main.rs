@@ -27,15 +27,7 @@ fn main() -> Result<()> {
             let generation = persistence.generation.clone();
 
             gpui::open_window(gpui::WindowOptions::default(), cx, move |window, cx| {
-                cx.new(|cx| {
-                    shell::CandelaShell::new(
-                        window,
-                        cx,
-                        restored_state,
-                        store,
-                        generation,
-                    )
-                })
+                cx.new(|cx| shell::CandelaShell::new(window, cx, restored_state, store, generation))
             })
             .detach_and_log_err(cx);
 
