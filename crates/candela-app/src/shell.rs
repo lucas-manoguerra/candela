@@ -25,7 +25,7 @@ use gpui::{
     prelude::*,
     px,
 };
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 const CHART_PANEL: &str = "CandelaChartWorkspace";
 const WATCHLIST_PANEL: &str = "CandelaWatchlist";

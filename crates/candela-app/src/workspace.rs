@@ -26,9 +26,9 @@ pub(crate) struct WorkspacePersistence {
 impl WorkspacePersistence {
     /// Opens the per-user database and loads a compatible default workspace.
     ///
-    /// An unavailable or incompatible snapshot is deliberately left untouched:
-    /// the shell starts with its default layout and a later explicit layout
-    /// change may replace it only when the stored schema was compatible.
+    /// An unavailable or incompatible snapshot is deliberately left untouched.
+    /// Writes stay disabled for this session when an existing snapshot cannot
+    /// be read or is newer/incompatible, so startup cannot destroy user data.
     pub(crate) fn open() -> Self {
         let generation = Arc::new(AtomicU64::new(0));
         let Some(path) = workspace_database_path() else {
@@ -52,52 +52,51 @@ impl WorkspacePersistence {
             }
         };
 
-        let restored_state = match store.lock() {
+        let (restored_state, allow_writes) = match store.lock() {
             Ok(store) => match store.load(WORKSPACE_ID) {
+                Ok(Some(snapshot)) if snapshot.schema_version != WORKSPACE_SCHEMA_VERSION => {
+                    warn!(
+                        stored = snapshot.schema_version,
+                        supported = WORKSPACE_SCHEMA_VERSION,
+                        "Ignoring workspace snapshot with an unsupported schema version"
+                    );
+                    (None, false)
+                }
                 Ok(Some(snapshot)) => {
-                    if snapshot.schema_version != WORKSPACE_SCHEMA_VERSION {
-                        warn!(
-                            stored = snapshot.schema_version,
-                            supported = WORKSPACE_SCHEMA_VERSION,
-                            "Ignoring workspace snapshot with an unsupported schema version"
-                        );
-                        None
-                    } else {
-                        match serde_json::from_str::<DockAreaState>(&snapshot.state_json) {
-                            Ok(state) if state.version == Some(DOCK_LAYOUT_VERSION) => {
-                                info!(revision = snapshot.revision, "Restored saved workspace layout");
-                                Some(state)
-                            }
-                            Ok(state) => {
-                                warn!(
-                                    stored = ?state.version,
-                                    supported = DOCK_LAYOUT_VERSION,
-                                    "Ignoring workspace snapshot with an unsupported dock layout version"
-                                );
-                                None
-                            }
-                            Err(error) => {
-                                warn!(%error, "Ignoring invalid workspace layout JSON");
-                                None
-                            }
+                    match serde_json::from_str::<DockAreaState>(&snapshot.state_json) {
+                        Ok(state) if state.version == Some(DOCK_LAYOUT_VERSION) => {
+                            info!(revision = snapshot.revision, "Restored saved workspace layout");
+                            (Some(state), true)
+                        }
+                        Ok(state) => {
+                            warn!(
+                                stored = ?state.version,
+                                supported = DOCK_LAYOUT_VERSION,
+                                "Ignoring workspace snapshot with an unsupported dock layout version"
+                            );
+                            (None, false)
+                        }
+                        Err(error) => {
+                            warn!(%error, "Ignoring invalid workspace layout JSON");
+                            (None, false)
                         }
                     }
                 }
-                Ok(None) => None,
+                Ok(None) => (None, true),
                 Err(error) => {
                     warn!(%error, "Could not read saved workspace layout");
-                    None
+                    (None, false)
                 }
             },
             Err(error) => {
                 warn!(%error, "Workspace database lock was poisoned");
-                None
+                (None, false)
             }
         };
 
         Self {
             restored_state,
-            store: Some(store),
+            store: allow_writes.then_some(store),
             generation,
         }
     }
