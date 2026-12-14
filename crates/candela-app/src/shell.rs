@@ -150,10 +150,20 @@ impl CandelaShell {
 
         Self::install_default_layout(&dock_area, window, cx);
 
+        let mut store = store;
         if let Some(state) = restored_state
             && let Err(error) = dock_area.update(cx, |area, cx| area.load(state, window, cx))
         {
-            warn!(%error, "Could not restore workspace layout; keeping the default layout");
+            warn!(
+                %error,
+                "Could not restore workspace layout; preserving the saved snapshot and keeping the default layout"
+            );
+            // A snapshot can be valid JSON and still be rejected by GPUI (for
+            // example, when a panel factory or layout invariant is incompatible).
+            // Reinstall the known-good layout and disable writes for this session
+            // so the failed snapshot is not silently replaced.
+            Self::install_default_layout(&dock_area, window, cx);
+            store = None;
         }
 
         let mut shell = Self {
