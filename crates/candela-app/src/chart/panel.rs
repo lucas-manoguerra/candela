@@ -1,32 +1,39 @@
 //! First app-owned chart workspace panel.
 
+use std::{cell::RefCell, rc::Rc};
+
 use candela_chart::{
     layout::{ChartLayout, LayoutOptions, PaneId, PaneSpec},
     render::{BaselineSceneBuilder, BaselineStyle, Color, RenderScene, Stroke},
-    scale::{
-        HorizontalScaleTransform, PriceScale, PriceScaleMode, PriceScaleOptions, PriceScaleRange,
-        PriceTransform,
-    },
+    scale::{PriceScale, PriceScaleMode, PriceScaleOptions, PriceScaleRange, PriceTransform},
 };
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window,
+    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
+    MouseExitEvent, MouseMoveEvent, MouseUpEvent, Render, ScrollEvent, ScrollSource, Window,
     component::dock::{BasePanel, Panel, PanelEvent},
     div,
     prelude::*,
+    px,
 };
 
-use super::{demo_market_series, gpui_renderer, market_series::project_market_bar_series};
+use super::{
+    demo_market_series, gpui_renderer,
+    market_series::project_market_bar_series,
+    viewport::{ChartViewportState, PlotBounds},
+};
 
 pub(crate) const CHART_PANEL: &str = "CandelaChartWorkspace";
 
 pub(crate) struct ChartWorkspacePanel {
     focus_handle: FocusHandle,
+    viewport_state: Rc<RefCell<ChartViewportState>>,
 }
 
 impl ChartWorkspacePanel {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
+            viewport_state: Rc::new(RefCell::new(ChartViewportState::default())),
         }
     }
 }
@@ -52,8 +59,9 @@ impl Focusable for ChartWorkspacePanel {
 }
 
 impl Render for ChartWorkspacePanel {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let series_label = demo_series_label();
+        let viewport_state = Rc::clone(&self.viewport_state);
         div()
             .size_full()
             .flex()
@@ -65,13 +73,67 @@ impl Render for ChartWorkspacePanel {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .child(gpui_renderer::render_scene(|bounds| {
+                    .child(gpui_renderer::render_scene(move |bounds| {
+                        let mut state = viewport_state.borrow_mut();
                         build_demo_scene(
                             f64::from(bounds.size.width),
                             f64::from(bounds.size.height),
+                            f64::from(bounds.origin.x),
+                            f64::from(bounds.origin.y),
+                            &mut state,
                         )
                     })),
             )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    let x = f64::from(f32::from(event.position.x));
+                    let y = f64::from(f32::from(event.position.y));
+                    if this.viewport_state.borrow_mut().begin_drag(x, y) {
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                if event.pressed_button == Some(MouseButton::Left) {
+                    let x = f64::from(f32::from(event.position.x));
+                    if this.viewport_state.borrow_mut().drag_to(x) {
+                        cx.notify();
+                    }
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    this.viewport_state.borrow_mut().end_drag();
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    this.viewport_state.borrow_mut().end_drag();
+                    cx.notify();
+                }),
+            )
+            .on_mouse_exit(cx.listener(|this, _: &MouseExitEvent, _, cx| {
+                this.viewport_state.borrow_mut().end_drag();
+                cx.notify();
+            }))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                let delta = event.delta.pixel_delta(px(16.0));
+                let precise = event.delta.precise() || event.source == ScrollSource::Touch;
+                let changed = this.viewport_state.borrow_mut().scroll(
+                    f64::from(f32::from(event.position.x)),
+                    f64::from(f32::from(event.position.y)),
+                    f64::from(f32::from(delta.x)),
+                    f64::from(f32::from(delta.y)),
+                    precise,
+                );
+                if changed {
+                    cx.notify();
+                }
+            }))
     }
 }
 
@@ -104,9 +166,15 @@ fn demo_series_label() -> String {
     format!("{fallback} · {instrument} · {timeframe}")
 }
 
-/// Build a responsive baseline scene from the domain-backed demonstration series.
-/// Invalid data or too-small bounds produce an empty scene rather than invalid geometry.
-fn build_demo_scene(width: f64, height: f64) -> RenderScene {
+/// Build a responsive baseline scene from domain data and the current viewport.
+/// Invalid data, viewport state, or too-small bounds produce an empty scene.
+fn build_demo_scene(
+    width: f64,
+    height: f64,
+    canvas_x: f64,
+    canvas_y: f64,
+    viewport_state: &mut ChartViewportState,
+) -> RenderScene {
     let mut scene = RenderScene::new();
     if !width.is_finite() || !height.is_finite() || width < 180.0 || height < 120.0 {
         return scene;
@@ -118,7 +186,6 @@ fn build_demo_scene(width: f64, height: f64) -> RenderScene {
     let Ok(projected) = project_market_bar_series(&source) else {
         return scene;
     };
-
     let series = projected.observations();
     let domain = projected.shared_time_domain();
     let index_map = projected.index_map();
@@ -138,10 +205,22 @@ fn build_demo_scene(width: f64, height: f64) -> RenderScene {
     let Some(last_index) = domain.last_index() else {
         return scene;
     };
-    let Ok(horizontal) = HorizontalScaleTransform::new(pane.plot().width(), 20.0, 0.0, last_index)
-    else {
+
+    let plot = pane.plot();
+    let plot_bounds = PlotBounds {
+        x: canvas_x + plot.x(),
+        y: canvas_y + plot.y(),
+        width: plot.width(),
+        height: plot.height(),
+    };
+    if !viewport_state.update_plot(plot_bounds, last_index) {
+        return scene;
+    }
+    let Some(viewport) = viewport_state.viewport() else {
         return scene;
     };
+    let horizontal = viewport.transform();
+
     let Ok(range) = PriceScaleRange::new(35.0, 75.0) else {
         return scene;
     };
@@ -184,6 +263,10 @@ fn build_demo_scene(width: f64, height: f64) -> RenderScene {
 #[cfg(test)]
 mod demo_scene_tests {
     use super::*;
+
+    fn build_scene(width: f64, height: f64) -> RenderScene {
+        build_demo_scene(width, height, 0.0, 0.0, &mut ChartViewportState::default())
+    }
 
     fn signature(scene: &RenderScene) -> Vec<String> {
         scene
@@ -237,8 +320,8 @@ mod demo_scene_tests {
 
     #[test]
     fn demo_scene_is_deterministic() {
-        let first = build_demo_scene(640.0, 360.0);
-        let second = build_demo_scene(640.0, 360.0);
+        let first = build_scene(640.0, 360.0);
+        let second = build_scene(640.0, 360.0);
 
         assert!(!first.commands().is_empty());
         assert_eq!(signature(&first), signature(&second));
@@ -246,8 +329,8 @@ mod demo_scene_tests {
 
     #[test]
     fn demo_scene_geometry_tracks_available_dimensions() {
-        let compact = build_demo_scene(640.0, 360.0);
-        let expanded = build_demo_scene(900.0, 500.0);
+        let compact = build_scene(640.0, 360.0);
+        let expanded = build_scene(900.0, 500.0);
 
         assert!(!compact.commands().is_empty());
         assert!(!expanded.commands().is_empty());
@@ -256,10 +339,24 @@ mod demo_scene_tests {
     }
 
     #[test]
+    fn demo_scene_changes_when_the_horizontal_viewport_changes() {
+        let mut state = ChartViewportState::default();
+        let first = build_demo_scene(640.0, 360.0, 0.0, 0.0, &mut state);
+        let anchor_x = 48.0 + (640.0 - 48.0 - 24.0) / 2.0;
+
+        assert!(state.zoom_at(anchor_x, 1.35));
+        let second = build_demo_scene(640.0, 360.0, 0.0, 0.0, &mut state);
+
+        assert!(!first.commands().is_empty());
+        assert!(!second.commands().is_empty());
+        assert_ne!(signature(&first), signature(&second));
+    }
+
+    #[test]
     fn invalid_and_too_small_bounds_produce_empty_scenes() {
-        assert!(build_demo_scene(0.0, 0.0).commands().is_empty());
-        assert!(build_demo_scene(160.0, 400.0).commands().is_empty());
-        assert!(build_demo_scene(f64::NAN, 400.0).commands().is_empty());
-        assert!(build_demo_scene(400.0, f64::INFINITY).commands().is_empty());
+        assert!(build_scene(0.0, 0.0).commands().is_empty());
+        assert!(build_scene(160.0, 400.0).commands().is_empty());
+        assert!(build_scene(f64::NAN, 400.0).commands().is_empty());
+        assert!(build_scene(400.0, f64::INFINITY).commands().is_empty());
     }
 }
