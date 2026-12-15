@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod chart;
 mod shell;
 mod workspace;
 
@@ -9,6 +10,7 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
+    let _chart_api: Option<chart::RenderScene> = None;
     initialize_observability()?;
     info!(
         component = "desktop",
