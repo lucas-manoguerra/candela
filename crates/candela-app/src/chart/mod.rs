@@ -2,6 +2,7 @@
 
 pub(crate) use candela_chart::render::RenderScene;
 
+mod crosshair;
 mod demo_market_series;
 mod gpui_renderer;
 mod market_series;

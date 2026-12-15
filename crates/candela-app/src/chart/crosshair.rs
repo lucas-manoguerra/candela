@@ -1,0 +1,262 @@
+//! GPUI-independent adapter between pointer coordinates and chart crosshair contracts.
+
+use candela_chart::{
+    data::SharedTimeDomain,
+    interaction::{CrosshairLocation, CrosshairPosition, CrosshairState},
+    layout::PaneLayout,
+    render::{Color, CrosshairSceneBuilder, CrosshairSceneStyle, RenderScene, Stroke},
+    scale::{
+        HorizontalViewport, LogicalCoordinate, PriceCoordinate, PriceScale, PriceTransform,
+        ScreenCoordinate, TimeScale,
+    },
+    values::FiniteValue,
+};
+
+use super::viewport::PlotBounds;
+
+const CROSSHAIR_LAYER: i32 = 100;
+const CROSSHAIR_COLOR: Color = Color::rgba(148, 163, 184, 180);
+const CROSSHAIR_WIDTH: f64 = 1.0;
+
+/// Owns app-side geometry needed to resolve pointer input into the shared
+/// renderer-independent crosshair state.
+#[derive(Debug, Default)]
+pub(crate) struct ChartCrosshairState {
+    state: CrosshairState,
+    plot_bounds: Option<PlotBounds>,
+    domain: Option<SharedTimeDomain>,
+}
+
+impl ChartCrosshairState {
+    /// Refreshes the hit region and shared time-domain snapshot after layout.
+    pub(crate) fn update_geometry(&mut self, plot_bounds: PlotBounds, domain: &SharedTimeDomain) {
+        self.plot_bounds = Some(plot_bounds);
+        self.domain = Some(domain.clone());
+    }
+
+    /// Resolves a pointer position to an exact shared time point and raw price.
+    ///
+    /// The method does not mutate the viewport, scale, or domain. Invalid or
+    /// out-of-plot positions clear the active location.
+    pub(crate) fn update_pointer(
+        &mut self,
+        x: f64,
+        y: f64,
+        viewport: &HorizontalViewport,
+        price_scale: &PriceScale,
+    ) -> bool {
+        let Some(bounds) = self.plot_bounds else {
+            return self.state.clear();
+        };
+        if !bounds.contains(x, y) {
+            return self.state.clear();
+        }
+        let Some(domain) = self.domain.as_ref() else {
+            return self.state.clear();
+        };
+
+        let Ok(horizontal_coordinate) = ScreenCoordinate::new(x - bounds.x) else {
+            return self.state.clear();
+        };
+        let Ok(vertical_coordinate) = PriceCoordinate::new(y - bounds.y) else {
+            return self.state.clear();
+        };
+        let Ok(time_scale) = TimeScale::new(domain, viewport) else {
+            return self.state.clear();
+        };
+        let Ok(Some(logical_index)) = time_scale.coordinate_to_logical(horizontal_coordinate)
+        else {
+            return self.state.clear();
+        };
+        let Some(horizontal) = CrosshairPosition::at(logical_index, domain) else {
+            return self.state.clear();
+        };
+        let Ok(price) =
+            price_scale.coordinate_to_price(vertical_coordinate, &PriceTransform::normal())
+        else {
+            return self.state.clear();
+        };
+        let Ok(price) = FiniteValue::new(price) else {
+            return self.state.clear();
+        };
+
+        self.state.update(CrosshairLocation::new(horizontal, price))
+    }
+
+    /// Clears the active crosshair without changing its mode.
+    pub(crate) fn clear(&mut self) -> bool {
+        self.state.clear()
+    }
+
+    /// Appends the current crosshair lines to the chart scene.
+    pub(crate) fn append_scene(
+        &self,
+        scene: &mut RenderScene,
+        pane: &PaneLayout,
+        viewport: &HorizontalViewport,
+        price_scale: &PriceScale,
+    ) {
+        let Some(location) = self.state.location() else {
+            return;
+        };
+        let Ok(logical) = LogicalCoordinate::from_index(location.horizontal().logical_index())
+        else {
+            return;
+        };
+        let Ok(x) = viewport.transform().logical_to_screen(logical) else {
+            return;
+        };
+        let Ok(y) =
+            price_scale.price_to_coordinate(location.price().get(), &PriceTransform::normal())
+        else {
+            return;
+        };
+        let Ok(vertical) = Stroke::new(CROSSHAIR_COLOR, CROSSHAIR_WIDTH) else {
+            return;
+        };
+        let Ok(horizontal) = Stroke::new(CROSSHAIR_COLOR, CROSSHAIR_WIDTH) else {
+            return;
+        };
+        let Ok(style) = CrosshairSceneStyle::new(Some(vertical), Some(horizontal)) else {
+            return;
+        };
+        let _ = CrosshairSceneBuilder::append(scene, pane, x, y, style, CROSSHAIR_LAYER);
+    }
+
+    #[cfg(test)]
+    fn location(&self) -> Option<CrosshairLocation> {
+        self.state.location()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use candela_chart::{
+        data::{LogicalIndex, SharedTimeDomain},
+        layout::{ChartLayout, LayoutOptions, PaneId, PaneSpec},
+        scale::{PriceScaleMode, PriceScaleOptions, PriceScaleRange},
+        time::{CalendarDate, TimePoint},
+    };
+
+    fn setup() -> (
+        ChartCrosshairState,
+        SharedTimeDomain,
+        HorizontalViewport,
+        PriceScale,
+        PaneLayout,
+        PlotBounds,
+    ) {
+        let times =
+            (1..=8).map(|day| TimePoint::CalendarDate(CalendarDate::new(2026, 12, day).unwrap()));
+        let domain = SharedTimeDomain::from_time_points(times).unwrap();
+        let viewport = HorizontalViewport::new(600.0, 8.0, 0.0, LogicalIndex::new(7)).unwrap();
+        let price_scale = PriceScale::new(
+            300.0,
+            PriceScaleRange::new(35.0, 75.0).unwrap(),
+            PriceScaleOptions::new(PriceScaleMode::Normal),
+        )
+        .unwrap();
+        let layout = ChartLayout::compute(
+            648.0,
+            324.0,
+            &[PaneSpec::new(PaneId::new(1), 1.0, 0.0).unwrap()],
+            LayoutOptions::new(48.0, 24.0, 0.0).unwrap(),
+        )
+        .unwrap();
+        let pane = layout.panes()[0];
+        let plot = pane.plot();
+        let bounds = PlotBounds {
+            x: 100.0 + plot.x(),
+            y: 50.0 + plot.y(),
+            width: plot.width(),
+            height: plot.height(),
+        };
+        let mut state = ChartCrosshairState::default();
+        state.update_geometry(bounds, &domain);
+        (state, domain, viewport, price_scale, pane, bounds)
+    }
+
+    #[test]
+    fn pointer_maps_to_an_exact_shared_time_point_and_raw_price() {
+        let (mut state, domain, viewport, price_scale, _, bounds) = setup();
+        let x = bounds.x
+            + viewport
+                .transform()
+                .logical_to_screen(LogicalCoordinate::from_index(LogicalIndex::new(4)).unwrap())
+                .unwrap()
+                .get();
+        let y = bounds.y
+            + price_scale
+                .price_to_coordinate(55.0, &PriceTransform::normal())
+                .unwrap()
+                .get();
+
+        assert!(state.update_pointer(x, y, &viewport, &price_scale));
+        let location = state.location().unwrap();
+        assert_eq!(location.horizontal().logical_index(), LogicalIndex::new(4));
+        assert_eq!(
+            location.horizontal().time(),
+            domain.time_at(LogicalIndex::new(4)).unwrap()
+        );
+        assert!((location.price().get() - 55.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn pointer_outside_plot_clears_the_active_location() {
+        let (mut state, _, viewport, price_scale, _, bounds) = setup();
+        let x = viewport
+            .transform()
+            .logical_to_screen(LogicalCoordinate::from_index(LogicalIndex::new(4)).unwrap())
+            .unwrap()
+            .get();
+        let y = price_scale
+            .price_to_coordinate(55.0, &PriceTransform::normal())
+            .unwrap()
+            .get();
+        assert!(state.update_pointer(bounds.x + x, bounds.y + y, &viewport, &price_scale));
+        assert!(state.update_pointer(bounds.x - 1.0, bounds.y + y, &viewport, &price_scale));
+        assert_eq!(state.location(), None);
+    }
+
+    #[test]
+    fn scene_uses_the_resolved_coordinates_and_crosshair_layer() {
+        let (mut state, _, viewport, price_scale, pane, bounds) = setup();
+        let logical = LogicalIndex::new(4);
+        let x = viewport
+            .transform()
+            .logical_to_screen(LogicalCoordinate::from_index(logical).unwrap())
+            .unwrap();
+        let y = price_scale
+            .price_to_coordinate(55.0, &PriceTransform::normal())
+            .unwrap();
+        assert!(state.update_pointer(
+            bounds.x + x.get(),
+            bounds.y + y.get(),
+            &viewport,
+            &price_scale
+        ));
+
+        let mut scene = RenderScene::new();
+        state.append_scene(&mut scene, &pane, &viewport, &price_scale);
+        assert_eq!(scene.len(), 2);
+        assert!(
+            scene
+                .commands()
+                .iter()
+                .all(|command| command.layer() == CROSSHAIR_LAYER)
+        );
+    }
+
+    #[test]
+    fn invalid_pointer_does_not_mutate_viewport_or_scale() {
+        let (mut state, _, viewport, price_scale, _, bounds) = setup();
+        let original_viewport = viewport;
+        let original_scale = price_scale;
+
+        assert!(!state.update_pointer(f64::NAN, bounds.y + 20.0, &viewport, &price_scale,));
+        assert_eq!(viewport, original_viewport);
+        assert_eq!(price_scale, original_scale);
+        assert_eq!(state.location(), None);
+    }
+}
