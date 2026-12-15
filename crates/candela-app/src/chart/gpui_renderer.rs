@@ -18,10 +18,10 @@ use gpui::{
 /// 1.2 times its scene size. The scene contract does not define font family,
 /// weight, shaping, or alignment.
 pub(crate) fn render_scene(
-    build_scene: impl Fn(Bounds<Pixels>) -> RenderScene + 'static,
+    build_scene: impl Fn(Bounds<Pixels>, &mut Window, &mut App) -> RenderScene + 'static,
 ) -> impl IntoElement {
     canvas(
-        move |bounds, _, _| build_scene(bounds),
+        move |bounds, window, cx| build_scene(bounds, window, cx),
         move |bounds, scene, window, cx| {
             let clip = ContentMask { bounds };
             let result = window.with_content_mask(Some(clip), |window| {
@@ -229,6 +229,25 @@ fn paint_path(builder: PathBuilder, color: Color, window: &mut Window) -> Result
         .map_err(|_| anyhow!("GPUI could not build a chart primitive path"))?;
     window.paint_path(path, to_gpui_color(color));
     Ok(())
+}
+
+/// Measures text with the same GPUI shaping system used by the scene painter.
+pub(crate) fn measure_text_width(content: &str, size: f64, window: &mut Window) -> Result<f64> {
+    validate_text_content(content)?;
+    if !size.is_finite() || size <= 0.0 {
+        return Err(anyhow!(
+            "chart text size must be finite and greater than zero"
+        ));
+    }
+    let text = SharedString::from(content.to_owned());
+    let run = TextRun {
+        len: content.len(),
+        ..TextRun::default()
+    };
+    let line = window
+        .text_system()
+        .shape_line(text, px(size as f32), &[run], None);
+    Ok(f64::from(f32::from(line.width())))
 }
 
 fn validate_text_content(content: &str) -> Result<()> {

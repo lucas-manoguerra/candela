@@ -18,7 +18,7 @@ use gpui::{
 
 use super::{
     crosshair::ChartCrosshairState,
-    demo_market_series, gpui_renderer,
+    crosshair_price_marker, crosshair_time_marker, demo_market_series, gpui_renderer,
     market_series::project_market_bar_series,
     price_scale::ChartPriceScaleState,
     viewport::{ChartViewportState, PlotBounds},
@@ -77,25 +77,29 @@ impl Render for ChartWorkspacePanel {
             .p_3()
             .gap_2()
             .child(div().text_sm().child(series_label))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(gpui_renderer::render_scene(move |bounds| {
-                        let mut state = viewport_state.borrow_mut();
-                        let mut price_state = price_scale_state.borrow_mut();
-                        let mut crosshair = crosshair_state.borrow_mut();
-                        build_demo_scene(
-                            f64::from(bounds.size.width),
-                            f64::from(bounds.size.height),
-                            f64::from(bounds.origin.x),
-                            f64::from(bounds.origin.y),
-                            &mut state,
-                            &mut price_state,
-                            &mut crosshair,
-                        )
-                    })),
-            )
+            .child(div().flex_1().min_h_0().child(gpui_renderer::render_scene(
+                move |bounds, window, _cx| {
+                    let mut state = viewport_state.borrow_mut();
+                    let mut price_state = price_scale_state.borrow_mut();
+                    let mut crosshair = crosshair_state.borrow_mut();
+                    build_demo_scene_with_text_measure(
+                        CanvasGeometry {
+                            width: f64::from(bounds.size.width),
+                            height: f64::from(bounds.size.height),
+                            origin_x: f64::from(bounds.origin.x),
+                            origin_y: f64::from(bounds.origin.y),
+                        },
+                        &mut ChartSceneState {
+                            viewport: &mut state,
+                            price_scale: &mut price_state,
+                            crosshair: &mut crosshair,
+                        },
+                        |content, size| {
+                            gpui_renderer::measure_text_width(content, size, window).ok()
+                        },
+                    )
+                },
+            )))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
@@ -208,8 +212,23 @@ fn demo_series_label() -> String {
     format!("{fallback} · {instrument} · {timeframe}")
 }
 
-/// Build a responsive baseline scene from domain data and the current viewport.
-/// Invalid data, viewport state, or too-small bounds produce an empty scene.
+#[derive(Clone, Copy)]
+struct CanvasGeometry {
+    width: f64,
+    height: f64,
+    origin_x: f64,
+    origin_y: f64,
+}
+
+struct ChartSceneState<'a> {
+    viewport: &'a mut ChartViewportState,
+    price_scale: &'a mut ChartPriceScaleState,
+    crosshair: &'a mut ChartCrosshairState,
+}
+
+#[cfg(test)]
+/// Test-friendly scene builder with deterministic approximate text metrics.
+/// Production rendering uses GPUI-shaped metrics through the measured variant.
 fn build_demo_scene(
     width: f64,
     height: f64,
@@ -219,6 +238,35 @@ fn build_demo_scene(
     price_scale_state: &mut ChartPriceScaleState,
     crosshair_state: &mut ChartCrosshairState,
 ) -> RenderScene {
+    build_demo_scene_with_text_measure(
+        CanvasGeometry {
+            width,
+            height,
+            origin_x: canvas_x,
+            origin_y: canvas_y,
+        },
+        &mut ChartSceneState {
+            viewport: viewport_state,
+            price_scale: price_scale_state,
+            crosshair: crosshair_state,
+        },
+        |content, size| Some(content.chars().count() as f64 * size * 0.6),
+    )
+}
+
+/// Build a responsive baseline scene from domain data and the current viewport.
+/// Invalid data, viewport state, or too-small bounds produce an empty scene.
+fn build_demo_scene_with_text_measure(
+    geometry: CanvasGeometry,
+    state: &mut ChartSceneState<'_>,
+    mut measure_text: impl FnMut(&str, f64) -> Option<f64>,
+) -> RenderScene {
+    let CanvasGeometry {
+        width,
+        height,
+        origin_x,
+        origin_y,
+    } = geometry;
     let mut scene = RenderScene::new();
     if !width.is_finite() || !height.is_finite() || width < 180.0 || height < 120.0 {
         return scene;
@@ -252,32 +300,34 @@ fn build_demo_scene(
 
     let plot = pane.plot();
     let plot_bounds = PlotBounds {
-        x: canvas_x + plot.x(),
-        y: canvas_y + plot.y(),
+        x: origin_x + plot.x(),
+        y: origin_y + plot.y(),
         width: plot.width(),
         height: plot.height(),
     };
     let axis = pane.price_axis();
     let axis_bounds = PlotBounds {
-        x: canvas_x + axis.x(),
-        y: canvas_y + axis.y(),
+        x: origin_x + axis.x(),
+        y: origin_y + axis.y(),
         width: axis.width(),
         height: axis.height(),
     };
-    if !viewport_state.update_plot(plot_bounds, last_index)
-        || !price_scale_state.update_geometry(plot_bounds, axis_bounds, viewport_state)
+    if !state.viewport.update_plot(plot_bounds, last_index)
+        || !state
+            .price_scale
+            .update_geometry(plot_bounds, axis_bounds, state.viewport)
     {
         return scene;
     }
-    let Some(viewport) = viewport_state.viewport() else {
+    let Some(viewport) = state.viewport.viewport() else {
         return scene;
     };
     let horizontal = viewport.transform();
 
-    let Some(value_scale) = price_scale_state.scale() else {
+    let Some(value_scale) = state.price_scale.scale() else {
         return scene;
     };
-    crosshair_state.update_geometry(plot_bounds, domain);
+    state.crosshair.update_geometry(plot_bounds, domain);
 
     let Ok(line) = Stroke::new(Color::rgba(59, 130, 246, 255), 2.0) else {
         return scene;
@@ -303,7 +353,13 @@ fn build_demo_scene(
     {
         return RenderScene::new();
     }
-    crosshair_state.append_scene(&mut scene, pane, &viewport, &value_scale);
+    state
+        .crosshair
+        .append_scene(&mut scene, pane, &viewport, &value_scale);
+    if let Some(location) = state.crosshair.location() {
+        crosshair_price_marker::append(&mut scene, pane, location, &value_scale, &mut measure_text);
+        crosshair_time_marker::append(&mut scene, &layout, location, &viewport, &mut measure_text);
+    }
 
     scene
 }

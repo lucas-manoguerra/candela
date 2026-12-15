@@ -83,6 +83,11 @@ impl ChartCrosshairState {
         self.state.update(CrosshairLocation::new(horizontal, price))
     }
 
+    /// Returns the active resolved location for app-owned axis annotations.
+    pub(crate) fn location(&self) -> Option<CrosshairLocation> {
+        self.state.location()
+    }
+
     /// Clears the active crosshair without changing its mode.
     pub(crate) fn clear(&mut self) -> bool {
         self.state.clear()
@@ -121,11 +126,6 @@ impl ChartCrosshairState {
             return;
         };
         let _ = CrosshairSceneBuilder::append(scene, pane, x, y, style, CROSSHAIR_LAYER);
-    }
-
-    #[cfg(test)]
-    fn location(&self) -> Option<CrosshairLocation> {
-        self.state.location()
     }
 }
 
