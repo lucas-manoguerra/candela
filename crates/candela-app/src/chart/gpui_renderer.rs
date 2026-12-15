@@ -6,8 +6,8 @@
 use anyhow::{Result, anyhow};
 use candela_chart::render::{Color, Point, Primitive, Rect, RenderScene, SceneCommand, Stroke};
 use gpui::{
-    App, ContentMask, Hsla, IntoElement, PathBuilder, Pixels, Point as GpuiPoint, Rgba, ShapedLine,
-    SharedString, StrokeOptions, Styled, TextAlign, TextRun, Window, canvas, point, px,
+    App, Bounds, ContentMask, Hsla, IntoElement, PathBuilder, Pixels, Point as GpuiPoint, Rgba,
+    ShapedLine, SharedString, StrokeOptions, Styled, TextAlign, TextRun, Window, canvas, point, px,
 };
 
 /// Paint a chart scene in a full-size GPUI canvas.
@@ -17,9 +17,11 @@ use gpui::{
 /// Text uses GPUI's system UI font, left alignment, and a line height equal to
 /// 1.2 times its scene size. The scene contract does not define font family,
 /// weight, shaping, or alignment.
-pub(crate) fn render_scene(scene: RenderScene) -> impl IntoElement {
+pub(crate) fn render_scene(
+    build_scene: impl Fn(Bounds<Pixels>) -> RenderScene + 'static,
+) -> impl IntoElement {
     canvas(
-        move |_, _, _| scene,
+        move |bounds, _, _| build_scene(bounds),
         move |bounds, scene, window, cx| {
             let clip = ContentMask { bounds };
             let result = window.with_content_mask(Some(clip), |window| {
