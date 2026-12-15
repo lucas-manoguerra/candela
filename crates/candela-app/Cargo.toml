@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
+candela-domain = { path = "../candela-domain" }
 candela-storage = { path = "../candela-storage" }
 candela-chart = { git = "https://github.com/lucas-manoguerra/candela-chart", rev = "99c7d9623f00aa21f90a0b06db9812c9f1cb2746" }
 directories = "6.0.0"
