@@ -200,6 +200,24 @@ mod tests {
             Some(1)
         );
         assert_eq!(projected.shared_time_domain().len(), 2);
+        assert_eq!(
+            projected.shared_time_domain().time_at(LogicalIndex::new(0)),
+            Some(TimePoint::UtcTimestamp(
+                UtcTimestamp::from_unix_nanoseconds(-1).unwrap()
+            ))
+        );
+        assert_eq!(
+            projected.shared_time_domain().time_at(LogicalIndex::new(1)),
+            Some(TimePoint::UtcTimestamp(
+                UtcTimestamp::from_unix_nanoseconds(1_735_689_600_123_456_789).unwrap()
+            ))
+        );
+        assert_eq!(
+            projected
+                .index_map()
+                .observation_index_at(LogicalIndex::new(0)),
+            Some(0)
+        );
     }
 
     #[test]
