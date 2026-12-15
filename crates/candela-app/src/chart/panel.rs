@@ -17,6 +17,7 @@ use gpui::{
 };
 
 use super::{
+    crosshair::ChartCrosshairState,
     demo_market_series, gpui_renderer,
     market_series::project_market_bar_series,
     price_scale::ChartPriceScaleState,
@@ -29,6 +30,7 @@ pub(crate) struct ChartWorkspacePanel {
     focus_handle: FocusHandle,
     viewport_state: Rc<RefCell<ChartViewportState>>,
     price_scale_state: Rc<RefCell<ChartPriceScaleState>>,
+    crosshair_state: Rc<RefCell<ChartCrosshairState>>,
 }
 
 impl ChartWorkspacePanel {
@@ -37,6 +39,7 @@ impl ChartWorkspacePanel {
             focus_handle: cx.focus_handle(),
             viewport_state: Rc::new(RefCell::new(ChartViewportState::default())),
             price_scale_state: Rc::new(RefCell::new(ChartPriceScaleState::default())),
+            crosshair_state: Rc::new(RefCell::new(ChartCrosshairState::default())),
         }
     }
 }
@@ -66,6 +69,7 @@ impl Render for ChartWorkspacePanel {
         let series_label = demo_series_label();
         let viewport_state = Rc::clone(&self.viewport_state);
         let price_scale_state = Rc::clone(&self.price_scale_state);
+        let crosshair_state = Rc::clone(&self.crosshair_state);
         div()
             .size_full()
             .flex()
@@ -80,6 +84,7 @@ impl Render for ChartWorkspacePanel {
                     .child(gpui_renderer::render_scene(move |bounds| {
                         let mut state = viewport_state.borrow_mut();
                         let mut price_state = price_scale_state.borrow_mut();
+                        let mut crosshair = crosshair_state.borrow_mut();
                         build_demo_scene(
                             f64::from(bounds.size.width),
                             f64::from(bounds.size.height),
@@ -87,6 +92,7 @@ impl Render for ChartWorkspacePanel {
                             f64::from(bounds.origin.y),
                             &mut state,
                             &mut price_state,
+                            &mut crosshair,
                         )
                     })),
             )
@@ -101,14 +107,26 @@ impl Render for ChartWorkspacePanel {
                 }),
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                let x = f64::from(f32::from(event.position.x));
+                let y = f64::from(f32::from(event.position.y));
                 if event.pressed_button == Some(MouseButton::Left) {
-                    let x = f64::from(f32::from(event.position.x));
-                    let y = f64::from(f32::from(event.position.y));
                     let mut viewport = this.viewport_state.borrow_mut();
                     if this
                         .price_scale_state
                         .borrow_mut()
                         .drag_to(x, y, &mut viewport)
+                    {
+                        cx.notify();
+                    }
+                } else {
+                    let viewport = this.viewport_state.borrow();
+                    let price_scale = this.price_scale_state.borrow();
+                    if let (Some(viewport), Some(scale)) =
+                        (viewport.viewport(), price_scale.scale())
+                        && this
+                            .crosshair_state
+                            .borrow_mut()
+                            .update_pointer(x, y, &viewport, &scale)
                     {
                         cx.notify();
                     }
@@ -137,6 +155,7 @@ impl Render for ChartWorkspacePanel {
                 this.price_scale_state
                     .borrow_mut()
                     .cancel_drag(&mut viewport);
+                this.crosshair_state.borrow_mut().clear();
                 cx.notify();
             }))
             .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
@@ -198,6 +217,7 @@ fn build_demo_scene(
     canvas_y: f64,
     viewport_state: &mut ChartViewportState,
     price_scale_state: &mut ChartPriceScaleState,
+    crosshair_state: &mut ChartCrosshairState,
 ) -> RenderScene {
     let mut scene = RenderScene::new();
     if !width.is_finite() || !height.is_finite() || width < 180.0 || height < 120.0 {
@@ -257,6 +277,7 @@ fn build_demo_scene(
     let Some(value_scale) = price_scale_state.scale() else {
         return scene;
     };
+    crosshair_state.update_geometry(plot_bounds, domain);
 
     let Ok(line) = Stroke::new(Color::rgba(59, 130, 246, 255), 2.0) else {
         return scene;
@@ -282,6 +303,7 @@ fn build_demo_scene(
     {
         return RenderScene::new();
     }
+    crosshair_state.append_scene(&mut scene, pane, &viewport, &value_scale);
 
     scene
 }
@@ -298,6 +320,7 @@ mod demo_scene_tests {
             0.0,
             &mut ChartViewportState::default(),
             &mut ChartPriceScaleState::default(),
+            &mut ChartCrosshairState::default(),
         )
     }
 
@@ -375,11 +398,28 @@ mod demo_scene_tests {
     fn demo_scene_changes_when_the_horizontal_viewport_changes() {
         let mut state = ChartViewportState::default();
         let mut price_state = ChartPriceScaleState::default();
-        let first = build_demo_scene(640.0, 360.0, 0.0, 0.0, &mut state, &mut price_state);
+        let mut crosshair = ChartCrosshairState::default();
+        let first = build_demo_scene(
+            640.0,
+            360.0,
+            0.0,
+            0.0,
+            &mut state,
+            &mut price_state,
+            &mut crosshair,
+        );
         let anchor_x = 48.0 + (640.0 - 48.0 - 24.0) / 2.0;
 
         assert!(state.zoom_at(anchor_x, 1.35));
-        let second = build_demo_scene(640.0, 360.0, 0.0, 0.0, &mut state, &mut price_state);
+        let second = build_demo_scene(
+            640.0,
+            360.0,
+            0.0,
+            0.0,
+            &mut state,
+            &mut price_state,
+            &mut crosshair,
+        );
 
         assert!(!first.commands().is_empty());
         assert!(!second.commands().is_empty());
@@ -390,12 +430,29 @@ mod demo_scene_tests {
     fn demo_scene_changes_when_the_vertical_price_range_changes() {
         let mut viewport = ChartViewportState::default();
         let mut price = ChartPriceScaleState::default();
-        let first = build_demo_scene(640.0, 360.0, 0.0, 0.0, &mut viewport, &mut price);
+        let mut crosshair = ChartCrosshairState::default();
+        let first = build_demo_scene(
+            640.0,
+            360.0,
+            0.0,
+            0.0,
+            &mut viewport,
+            &mut price,
+            &mut crosshair,
+        );
 
         assert!(price.begin_drag(610.0, 120.0));
         assert!(price.drag_to(610.0, 105.0, &mut viewport));
         price.end_drag(&mut viewport);
-        let second = build_demo_scene(640.0, 360.0, 0.0, 0.0, &mut viewport, &mut price);
+        let second = build_demo_scene(
+            640.0,
+            360.0,
+            0.0,
+            0.0,
+            &mut viewport,
+            &mut price,
+            &mut crosshair,
+        );
 
         assert!(!first.commands().is_empty());
         assert!(!second.commands().is_empty());
