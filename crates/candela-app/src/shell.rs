@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 
+use crate::chart::{CHART_PANEL, ChartWorkspacePanel};
 use candela_storage::SqliteWorkspaceStateStore;
 use gpui::{
     App, AppContext, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
@@ -27,7 +28,6 @@ use gpui::{
 };
 use tracing::{error, info, warn};
 
-const CHART_PANEL: &str = "CandelaChartWorkspace";
 const WATCHLIST_PANEL: &str = "CandelaWatchlist";
 const DETAILS_PANEL: &str = "CandelaInstrumentDetails";
 const WORKSPACE_ID: &str = "default";
@@ -95,14 +95,7 @@ impl Render for WorkspacePanel {
 
 fn register_workspace_panels(cx: &mut App) {
     register_panel(cx, CHART_PANEL, |_, _, cx| {
-        panel_handle(cx.new(|cx| {
-            WorkspacePanel::new(
-                CHART_PANEL,
-                "Espacio de gráficos",
-                "Selecciona un instrumento para comenzar el análisis.",
-                cx,
-            )
-        }))
+        panel_handle(cx.new(ChartWorkspacePanel::new))
     });
     register_panel(cx, WATCHLIST_PANEL, |_, _, cx| {
         panel_handle(cx.new(|cx| {
@@ -223,14 +216,7 @@ impl CandelaShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let chart = cx.new(|cx| {
-            WorkspacePanel::new(
-                CHART_PANEL,
-                "Espacio de gráficos",
-                "Selecciona un instrumento para comenzar el análisis.",
-                cx,
-            )
-        });
+        let chart = cx.new(ChartWorkspacePanel::new);
         let watchlist = cx.new(|cx| {
             WorkspacePanel::new(
                 WATCHLIST_PANEL,
