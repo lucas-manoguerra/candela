@@ -18,7 +18,7 @@ pub(crate) struct PlotBounds {
 }
 
 impl PlotBounds {
-    fn contains(self, x: f64, y: f64) -> bool {
+    pub(crate) fn contains(self, x: f64, y: f64) -> bool {
         x.is_finite()
             && y.is_finite()
             && x >= self.x
