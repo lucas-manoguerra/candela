@@ -1,15 +1,12 @@
 //! First app-owned chart workspace panel.
 
 use candela_chart::{
-    data::{Observation, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
     layout::{ChartLayout, LayoutOptions, PaneId, PaneSpec},
     render::{BaselineSceneBuilder, BaselineStyle, Color, RenderScene, Stroke},
     scale::{
         HorizontalScaleTransform, PriceScale, PriceScaleMode, PriceScaleOptions, PriceScaleRange,
         PriceTransform,
     },
-    time::{CalendarDate, TimePoint},
-    values::FiniteValue,
 };
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window,
@@ -18,7 +15,7 @@ use gpui::{
     prelude::*,
 };
 
-use super::gpui_renderer;
+use super::{demo_market_series, gpui_renderer, market_series::project_market_bar_series};
 
 pub(crate) const CHART_PANEL: &str = "CandelaChartWorkspace";
 
@@ -56,17 +53,14 @@ impl Focusable for ChartWorkspacePanel {
 
 impl Render for ChartWorkspacePanel {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let series_label = demo_series_label();
         div()
             .size_full()
             .flex()
             .flex_col()
             .p_3()
             .gap_2()
-            .child(
-                div().text_sm().child(
-                    "Datos de demostración · serie sintética, no representa precios en vivo",
-                ),
-            )
+            .child(div().text_sm().child(series_label))
             .child(
                 div()
                     .flex_1()
@@ -81,15 +75,53 @@ impl Render for ChartWorkspacePanel {
     }
 }
 
-const DEMO_VALUES: [f64; 9] = [42.0, 46.0, 44.0, 53.0, 49.0, 61.0, 57.0, 68.0, 64.0];
+fn demo_series_label() -> String {
+    let fallback = "Datos de demostración · serie sintética, no representa precios en vivo";
+    let Ok(source) = demo_market_series::build_demo_market_series() else {
+        return fallback.to_owned();
+    };
+    let Ok(projected) = project_market_bar_series(&source) else {
+        return fallback.to_owned();
+    };
+    let instrument = projected
+        .instrument_id()
+        .as_str()
+        .strip_prefix("instrument:")
+        .unwrap_or_else(|| projected.instrument_id().as_str());
+    let timeframe = projected
+        .timeframe()
+        .as_calendar()
+        .map(|interval| {
+            let unit = if interval.count() == 1 {
+                "día"
+            } else {
+                "días"
+            };
+            format!("{} {unit}", interval.count())
+        })
+        .unwrap_or_else(|| "timeframe desconocido".to_owned());
 
-/// Build a responsive baseline scene from fixed, explicitly synthetic values.
-/// Invalid or too-small bounds produce an empty scene rather than invalid geometry.
+    format!("{fallback} · {instrument} · {timeframe}")
+}
+
+/// Build a responsive baseline scene from the domain-backed demonstration series.
+/// Invalid data or too-small bounds produce an empty scene rather than invalid geometry.
 fn build_demo_scene(width: f64, height: f64) -> RenderScene {
     let mut scene = RenderScene::new();
     if !width.is_finite() || !height.is_finite() || width < 180.0 || height < 120.0 {
         return scene;
     }
+
+    let Ok(source) = demo_market_series::build_demo_market_series() else {
+        return scene;
+    };
+    let Ok(projected) = project_market_bar_series(&source) else {
+        return scene;
+    };
+
+    let series = projected.observations();
+    let domain = projected.shared_time_domain();
+    let index_map = projected.index_map();
 
     let Ok(pane_spec) = PaneSpec::new(PaneId::new(1), 1.0, 0.0) else {
         return scene;
@@ -101,37 +133,6 @@ fn build_demo_scene(width: f64, height: f64) -> RenderScene {
         return scene;
     };
     let Some(pane) = layout.panes().first() else {
-        return scene;
-    };
-
-    let dates: Option<Vec<_>> = (1..=DEMO_VALUES.len())
-        .map(|day| CalendarDate::new(2025, 1, day as u8).ok())
-        .collect();
-    let Some(dates) = dates else {
-        return scene;
-    };
-    let observations: Option<Vec<_>> = DEMO_VALUES
-        .iter()
-        .zip(&dates)
-        .map(|(value, date)| {
-            let value = FiniteValue::new(*value).ok()?;
-            Observation::value(TimePoint::CalendarDate(*date), value).ok()
-        })
-        .collect();
-    let Some(observations) = observations else {
-        return scene;
-    };
-
-    let mut series = SeriesBuffer::new();
-    if series.replace_all(observations).is_err() {
-        return scene;
-    }
-    let Ok(domain) =
-        SharedTimeDomain::from_time_points(dates.iter().copied().map(TimePoint::CalendarDate))
-    else {
-        return scene;
-    };
-    let Ok(index_map) = SeriesIndexMap::new(&series, &domain) else {
         return scene;
     };
     let Some(last_index) = domain.last_index() else {
@@ -163,8 +164,8 @@ fn build_demo_scene(width: f64, height: f64) -> RenderScene {
     if BaselineSceneBuilder::append(
         &mut scene,
         pane,
-        &series,
-        &index_map,
+        series,
+        index_map,
         horizontal,
         &value_scale,
         &PriceTransform::normal(),
@@ -222,6 +223,16 @@ mod demo_scene_tests {
                 _ => Vec::new(),
             })
             .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    #[test]
+    fn demo_series_label_identifies_the_domain_fixture_as_non_live() {
+        let label = demo_series_label();
+
+        assert!(label.contains("Datos de demostración"));
+        assert!(label.contains("no representa precios en vivo"));
+        assert!(label.contains("DEMO-USD"));
+        assert!(label.contains("1 día"));
     }
 
     #[test]

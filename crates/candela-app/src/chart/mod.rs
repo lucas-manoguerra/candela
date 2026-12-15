@@ -2,8 +2,8 @@
 
 pub(crate) use candela_chart::render::RenderScene;
 
+mod demo_market_series;
 mod gpui_renderer;
-#[allow(dead_code)]
 mod market_series;
 mod panel;
 
