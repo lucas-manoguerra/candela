@@ -6,5 +6,6 @@ mod demo_market_series;
 mod gpui_renderer;
 mod market_series;
 mod panel;
+mod viewport;
 
 pub(crate) use panel::{CHART_PANEL, ChartWorkspacePanel};
