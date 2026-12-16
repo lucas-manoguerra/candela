@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod chart;
+pub mod market_data;
 mod shell;
 mod workspace;
 

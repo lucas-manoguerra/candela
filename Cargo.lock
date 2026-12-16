@@ -855,12 +855,16 @@ name = "candela-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "candela-chart",
  "candela-domain",
+ "candela-ingestion",
+ "candela-provider-bybit",
  "candela-storage",
  "directories",
  "gpui-kit",
  "serde_json",
+ "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
 ]
