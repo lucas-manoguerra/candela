@@ -1,13 +1,13 @@
 //! Pure projection from exact domain market bars into chart presentation data.
 //!
-//! The domain series remains the source of truth. The chart projection uses
-//! close prices only and converts them to finite binary floating-point values
-//! at this application-owned presentation boundary.
+//! The domain series remains the source of truth. The chart projection converts
+//! exact OHLC prices to finite binary floating-point values only at this
+//! application-owned presentation boundary.
 
 use candela_chart::{
     data::{DataError, Observation, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
     time::{CalendarDate, TimePoint, UtcTimestamp},
-    values::FiniteValue,
+    values::Ohlc as ChartOhlc,
 };
 use candela_domain::{
     instrument::InstrumentId,
@@ -18,12 +18,11 @@ use candela_domain::{
 
 /// Chart-ready view of one domain market-bar series.
 ///
-/// OHLCV values remain available on the original domain series; this
-/// presentation projection intentionally plots only each bar's close.
+/// The projection retains all four OHLC values for candlestick rendering.
 pub(crate) struct MarketChartSeries {
     instrument_id: InstrumentId,
     timeframe: Timeframe,
-    observations: SeriesBuffer<FiniteValue>,
+    ohlc_observations: SeriesBuffer<ChartOhlc>,
     shared_time_domain: SharedTimeDomain,
     index_map: SeriesIndexMap,
 }
@@ -37,8 +36,8 @@ impl MarketChartSeries {
         self.timeframe
     }
 
-    pub(crate) fn observations(&self) -> &SeriesBuffer<FiniteValue> {
-        &self.observations
+    pub(crate) fn ohlc_observations(&self) -> &SeriesBuffer<ChartOhlc> {
+        &self.ohlc_observations
     }
 
     pub(crate) fn shared_time_domain(&self) -> &SharedTimeDomain {
@@ -59,7 +58,7 @@ pub(crate) enum MarketSeriesProjectionError {
     ChartData(DataError),
 }
 
-/// Projects close prices and exact time coordinates from a domain series.
+/// Projects OHLC values and exact time coordinates from a domain series.
 ///
 /// UTC nanoseconds are preserved without conversion through milliseconds.
 /// Trading dates remain date-only values with no implied timezone. Empty
@@ -67,7 +66,7 @@ pub(crate) enum MarketSeriesProjectionError {
 pub(crate) fn project_market_bar_series(
     source: &MarketBarSeries,
 ) -> Result<MarketChartSeries, MarketSeriesProjectionError> {
-    let mut observations = Vec::with_capacity(source.len());
+    let mut ohlc_observations = Vec::with_capacity(source.len());
     let mut time_points = Vec::with_capacity(source.len());
 
     for bar in source.bars() {
@@ -79,33 +78,47 @@ pub(crate) fn project_market_bar_series(
             BarTime::TradingDate(date) => TimePoint::CalendarDate(map_trading_date(date)?),
         };
 
-        // This is the only lossy numeric conversion in the projection.
-        let close = FiniteValue::new(bar.values().ohlc().close().to_f64_lossy())
-            .map_err(|_| MarketSeriesProjectionError::InvalidChartValue)?;
+        // This is the only lossy numeric conversion in the projection. The
+        // chart representation is presentation data; the domain retains exact
+        // decimal OHLC values as the source of truth.
+        let values = bar.values().ohlc();
+        let open = values.open().to_f64_lossy();
+        let high = values.high().to_f64_lossy();
+        let low = values.low().to_f64_lossy();
+        let close = values.close().to_f64_lossy();
+        let chart_ohlc = ChartOhlc::new(open, high, low, close).map_err(map_chart_data_error)?;
         let observation =
-            Observation::value(time, close).map_err(MarketSeriesProjectionError::ChartData)?;
+            Observation::value(time, chart_ohlc).map_err(MarketSeriesProjectionError::ChartData)?;
 
         time_points.push(time);
-        observations.push(observation);
+        ohlc_observations.push(observation);
     }
 
-    let mut chart_series = SeriesBuffer::new();
-    chart_series
-        .replace_all(observations)
+    let mut chart_ohlc_series = SeriesBuffer::new();
+    chart_ohlc_series
+        .replace_all(ohlc_observations)
         .map_err(MarketSeriesProjectionError::ChartData)?;
 
     let shared_time_domain = SharedTimeDomain::from_time_points(time_points)
         .map_err(MarketSeriesProjectionError::ChartData)?;
-    let index_map = SeriesIndexMap::new(&chart_series, &shared_time_domain)
+    let index_map = SeriesIndexMap::new(&chart_ohlc_series, &shared_time_domain)
         .map_err(MarketSeriesProjectionError::ChartData)?;
 
     Ok(MarketChartSeries {
         instrument_id: source.instrument_id().clone(),
         timeframe: source.timeframe(),
-        observations: chart_series,
+        ohlc_observations: chart_ohlc_series,
         shared_time_domain,
         index_map,
     })
+}
+
+fn map_chart_data_error(error: DataError) -> MarketSeriesProjectionError {
+    if error == DataError::NonFiniteValue {
+        MarketSeriesProjectionError::InvalidChartValue
+    } else {
+        MarketSeriesProjectionError::ChartData(error)
+    }
 }
 
 fn map_trading_date(date: TradingDate) -> Result<CalendarDate, MarketSeriesProjectionError> {
@@ -134,6 +147,11 @@ mod tests {
         MarketBar::new(time, Ohlcv::new(ohlc, Volume::zero()))
     }
 
+    fn ohlc_bar(time: BarTime) -> MarketBar {
+        let ohlc = Ohlc::new(price("10"), price("14"), price("8"), price("12")).unwrap();
+        MarketBar::new(time, Ohlcv::new(ohlc, Volume::zero()))
+    }
+
     fn instrument() -> InstrumentId {
         InstrumentId::new("instrument:BTC-USD").unwrap()
     }
@@ -150,7 +168,7 @@ mod tests {
             instrument(),
             fixed_timeframe(),
             vec![
-                bar(BarTime::UtcTimestamp(first), "-1.25"),
+                ohlc_bar(BarTime::UtcTimestamp(first)),
                 bar(BarTime::UtcTimestamp(second), "0.1"),
             ],
         )
@@ -160,31 +178,25 @@ mod tests {
 
         assert_eq!(projected.instrument_id().as_str(), "instrument:BTC-USD");
         assert_eq!(projected.timeframe(), fixed_timeframe());
-        assert_eq!(projected.observations().len(), 2);
+        assert_eq!(projected.ohlc_observations().len(), 2);
+        let first_ohlc = projected.ohlc_observations().observations()[0]
+            .value_ref()
+            .unwrap();
+        assert_eq!(first_ohlc.open(), 10.0);
+        assert_eq!(first_ohlc.high(), 14.0);
+        assert_eq!(first_ohlc.low(), 8.0);
+        assert_eq!(first_ohlc.close(), 12.0);
         assert_eq!(
-            projected.observations().observations()[0].time(),
+            projected.ohlc_observations().observations()[0].time(),
             TimePoint::UtcTimestamp(UtcTimestamp::from_unix_nanoseconds(-1).unwrap())
         );
         assert_eq!(
-            projected.observations().observations()[1].time(),
+            projected.ohlc_observations().observations()[1].time(),
             TimePoint::UtcTimestamp(
                 UtcTimestamp::from_unix_nanoseconds(1_735_689_600_123_456_789).unwrap()
             )
         );
-        assert_eq!(
-            projected.observations().observations()[0]
-                .value_ref()
-                .unwrap()
-                .get(),
-            -1.25
-        );
-        assert_eq!(
-            projected.observations().observations()[1]
-                .value_ref()
-                .unwrap()
-                .get(),
-            0.1
-        );
+
         assert_eq!(
             projected.index_map().logical_index_for_observation(0),
             Some(LogicalIndex::new(0))
@@ -240,11 +252,11 @@ mod tests {
 
         assert_eq!(projected.timeframe(), timeframe);
         assert_eq!(
-            projected.observations().observations()[0].time(),
+            projected.ohlc_observations().observations()[0].time(),
             TimePoint::CalendarDate(CalendarDate::new(2024, 2, 28).unwrap())
         );
         assert_eq!(
-            projected.observations().observations()[1].time(),
+            projected.ohlc_observations().observations()[1].time(),
             TimePoint::CalendarDate(CalendarDate::new(2024, 2, 29).unwrap())
         );
         assert_eq!(
@@ -260,7 +272,7 @@ mod tests {
 
         let projected = project_market_bar_series(&source).unwrap();
 
-        assert!(projected.observations().is_empty());
+        assert!(projected.ohlc_observations().is_empty());
         assert!(projected.shared_time_domain().is_empty());
         assert!(projected.index_map().is_empty());
         assert_eq!(projected.instrument_id().as_str(), "instrument:BTC-USD");
