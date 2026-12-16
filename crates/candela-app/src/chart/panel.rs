@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use candela_chart::{
     layout::{ChartLayout, LayoutOptions, PaneId, PaneSpec},
-    render::{BaselineSceneBuilder, BaselineStyle, Color, RenderScene, Stroke},
+    render::{CandlePaint, CandlestickSceneBuilder, CandlestickStyle, Color, RenderScene, Stroke},
     scale::PriceTransform,
 };
 use gpui::{
@@ -254,7 +254,7 @@ fn build_demo_scene(
     )
 }
 
-/// Build a responsive baseline scene from domain data and the current viewport.
+/// Build a responsive candlestick scene from domain data and the current viewport.
 /// Invalid data, viewport state, or too-small bounds produce an empty scene.
 fn build_demo_scene_with_text_measure(
     geometry: CanvasGeometry,
@@ -278,7 +278,7 @@ fn build_demo_scene_with_text_measure(
     let Ok(projected) = project_market_bar_series(&source) else {
         return scene;
     };
-    let series = projected.observations();
+    let series = projected.ohlc_observations();
     let domain = projected.shared_time_domain();
     let index_map = projected.index_map();
 
@@ -329,15 +329,18 @@ fn build_demo_scene_with_text_measure(
     };
     state.crosshair.update_geometry(plot_bounds, domain);
 
-    let Ok(line) = Stroke::new(Color::rgba(59, 130, 246, 255), 2.0) else {
+    let Ok(bullish_wick) = Stroke::new(Color::rgba(34, 197, 94, 255), 1.0) else {
         return scene;
     };
-    let style = BaselineStyle::new(
-        Color::rgba(34, 197, 94, 105),
-        Color::rgba(239, 68, 68, 105),
-        line,
-    );
-    if BaselineSceneBuilder::append(
+    let Ok(bearish_wick) = Stroke::new(Color::rgba(239, 68, 68, 255), 1.0) else {
+        return scene;
+    };
+    let bullish = CandlePaint::new(Color::rgba(34, 197, 94, 255), None, bullish_wick);
+    let bearish = CandlePaint::new(Color::rgba(239, 68, 68, 255), None, bearish_wick);
+    let Ok(style) = CandlestickStyle::new(bullish, bearish, 0.7, 2.0) else {
+        return scene;
+    };
+    if CandlestickSceneBuilder::append(
         &mut scene,
         pane,
         series,
@@ -345,7 +348,6 @@ fn build_demo_scene_with_text_measure(
         horizontal,
         &value_scale,
         &PriceTransform::normal(),
-        50.0,
         style,
         1,
     )
@@ -428,6 +430,32 @@ mod demo_scene_tests {
         assert!(label.contains("no representa precios en vivo"));
         assert!(label.contains("DEMO-USD"));
         assert!(label.contains("1 día"));
+    }
+
+    #[test]
+    fn demo_scene_contains_bullish_and_bearish_candlestick_bodies() {
+        let scene = build_scene(640.0, 360.0);
+        let bullish = scene.commands().iter().any(|command| {
+            matches!(
+                command.primitive(),
+                candela_chart::render::Primitive::Rectangle {
+                    fill: Some(fill),
+                    ..
+                } if *fill == Color::rgba(34, 197, 94, 255)
+            )
+        });
+        let bearish = scene.commands().iter().any(|command| {
+            matches!(
+                command.primitive(),
+                candela_chart::render::Primitive::Rectangle {
+                    fill: Some(fill),
+                    ..
+                } if *fill == Color::rgba(239, 68, 68, 255)
+            )
+        });
+
+        assert!(bullish, "demo scene should include bullish candle bodies");
+        assert!(bearish, "demo scene should include bearish candle bodies");
     }
 
     #[test]
