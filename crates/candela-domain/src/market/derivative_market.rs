@@ -40,7 +40,7 @@ impl ContractKind {
     }
 }
 
-/// Collateral and payoff denomination model for a derivative contract.
+/// Payoff denomination model for a derivative contract, independent of account margin mode.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum MarginModel {
     /// Quote-denominated PnL, used by linear contracts and quote-settled options.
@@ -84,7 +84,7 @@ impl DerivativeMarket {
         self.margin_model
     }
 
-    /// Returns the collateral asset.
+    /// Returns the provider-defined reference margin asset of the contract.
     pub const fn margin_asset(&self) -> &AssetCode {
         &self.margin_asset
     }

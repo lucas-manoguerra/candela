@@ -86,7 +86,7 @@ impl CanonicalDerivativeTerms {
         self.margin_model
     }
 
-    /// Returns the stable collateral asset identity.
+    /// Returns the stable identity of the contract reference margin asset.
     pub const fn margin_asset(&self) -> &AssetId {
         &self.margin_asset
     }

@@ -7,7 +7,7 @@
 
 Bybit V5 Inverse metadata provides base/quote/settlement coin codes, contract lifecycle, price and lot-size filters, and provider-specific risk and order limits. The normalized provider model explicitly represents inverse order quantity as USD-denominated contracts, with one contract representing one USD.
 
-Inverse contracts have different economics from Linear contracts: contract value and order quantity are USD-denominated, while margin, fees, and profit/loss are denominated and settled in the underlying asset. The canonical identity model already captures contract denomination, margin model, margin asset, settlement asset, and lifecycle using stable asset identities.
+Inverse contracts have different economics from Linear contracts: contract value and order quantity are USD-denominated, while the contract-level reference margin denomination and inverse PnL/settlement use the underlying asset. Fees use the documented settlement asset. Account collateral eligibility is a separate account policy and is not described by the contract margin asset. The canonical identity model captures contract denomination, payoff model, reference margin asset, settlement asset, and lifecycle using stable asset identities.
 
 ## Decision
 
@@ -18,7 +18,7 @@ Add a provider-specific adapter that:
 - Requires the normalized quantity unit to be a contract count denominated in the quote asset; canonical per-contract size is derived from that exact amount and the quote asset's canonical `AssetId`.
 - Supports only recognized `InversePerpetual` and `InverseFutures` lifecycles; dated futures require the exact parsed delivery instant.
 - Resolves the canonical derivative only through its registered base/quote `AssetId` values and complete `CanonicalDerivativeTerms`.
-- Uses `MarginModel::Inverse`, underlying-denominated margin and settlement assets, and the USD-denominated canonical contract size.
+- Uses `MarginModel::Inverse`, the underlying as contract-level reference margin and settlement asset, and the USD-denominated canonical contract size. This does not enumerate eligible account collateral assets.
 - Preserves the provider's `OrderQuantityUnit::Contracts` for trading-rule quantity increments and minimums. It does not reinterpret USD contract counts as base-asset volume.
 - Creates generic trading rules only when both price and lot-size filters are present. The snapshot includes tick size, quantity step, minimum quantity, native quantity unit, and normalized status.
 - Does not project `minNotionalValue` or provider maximum-order limits into generic rules. These remain available on the normalized Bybit model; provider-specific maximum-order semantics are not part of the generic rules snapshot, and the instrument endpoint does not explicitly declare the minimum-notional denomination.
@@ -28,7 +28,7 @@ Add a provider-specific adapter that:
 
 Inverse perpetual and dated-future listings can be associated with canonical contracts without ticker fallback or denomination ambiguity. Missing bindings, missing settlement metadata, settlement assets that differ from the underlying, unsupported contract lifecycles, unregistered canonical contracts, and inconsistent quantity denominations fail explicitly. Incomplete filters do not prevent listing discovery, but they do prevent creation of a generic rules snapshot.
 
-The adapter remains separate from the Linear USD-M adapter because the two product categories have different quantity, margin, and settlement semantics.
+The adapter remains separate from the Linear USD-M adapter because the two product categories have different quantity, payoff denomination, reference margin, and settlement semantics.
 
 ## References
 
