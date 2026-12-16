@@ -29,18 +29,18 @@ The current adapter is a focused module under `crates/candela-app/src/chart/`:
 | Module | Responsibility |
 | --- | --- |
 | `mod.rs` | Keeps the adapter private to the app and exposes the panel and renderer-neutral `RenderScene` to app code. |
-| `market_series.rs` | Projects a domain `MarketBarSeries` into chart `SeriesBuffer`, `SharedTimeDomain` and `SeriesIndexMap`. |
-| `panel.rs` | Composes the workspace panel, layout, baseline scene builder, app-side state and GPUI pointer/scroll handlers. |
+| `market_series.rs` | Projects a domain `MarketBarSeries` into `SeriesBuffer<ChartOhlc>`, `SharedTimeDomain` and `SeriesIndexMap`, preserving all four OHLC values and the source time coordinates. |
+| `panel.rs` | Composes the workspace panel, layout, `CandlestickSceneBuilder`, app-side state and GPUI pointer/scroll handlers. |
 | `gpui_renderer.rs` | Translates renderer-neutral scene commands and primitives into GPUI canvas drawing and text. |
 | `viewport.rs` | Owns app-side horizontal time viewport, plot bounds, horizontal pan and zoom state. |
 | `price_scale.rs` | Owns app-side price range/scale state and routes plot and price-axis gestures. |
 | `crosshair.rs` | Resolves pointer coordinates to shared time and price values and appends crosshair scene commands. |
 | `crosshair_price_marker.rs`, `crosshair_time_marker.rs` | Build the app-owned price/time axis annotations for the crosshair. |
-| `demo_market_series.rs` | Supplies deterministic synthetic data for the current panel demonstration. It is not a provider or live feed. |
+| `demo_market_series.rs` | Supplies deterministic synthetic OHLCV bars, including bullish and bearish candles with wicks, for the current panel demonstration. It is not a provider or live feed. |
 
-These modules are application presentation state, not a second source of financial truth. The domain retains instrument identity, timeframe and exact `Price`/`Volume` values. The current projection preserves UTC timestamp nanoseconds and date-only trading-date coordinates. It deliberately plots close prices only and performs the explicit lossy `Price::to_f64_lossy` conversion at the chart boundary, validating the result as a finite chart value. OHLCV remains in the source domain series; the projection does not rewrite it or perform financial calculations.
+These modules are application presentation state, not a second source of financial truth. The domain retains instrument identity, timeframe and exact `Price`/`Volume` values. The current projection preserves UTC timestamp nanoseconds, date-only trading-date coordinates, ordering and index correspondence. It projects open, high, low and close from exact domain `Price` values into `candela_chart::values::Ohlc`, performing the explicit lossy `Price::to_f64_lossy` conversion only at this application-owned presentation boundary and validating the chart values as finite. The domain series remains the source of truth; the adapter does not rewrite domain values or perform financial calculations.
 
-The current panel builds a baseline scene from synthetic demonstration data. It does not yet subscribe to the market-data runtime, provider discovery, a live trade stream, or persisted chart-workspace state. A successful chart render is therefore not evidence of live market data.
+The current panel builds a candlestick scene with `CandlestickSceneBuilder` and bullish/bearish `CandlestickStyle` paints from synthetic demonstration data. Candle geometry, price mapping and clipping remain in `candela-chart`; GPUI only renders the resulting scene. The panel does not yet subscribe to the market-data runtime, provider discovery, a live trade stream, or persisted chart-workspace state. A successful candlestick render is therefore not evidence of live market data.
 
 ## GPUI renderer contract
 
@@ -72,7 +72,7 @@ The adapter must not mutate domain observations as a side effect of rendering or
 The initial renderer and demonstration panel are integrated; they are not a complete analysis workstation. The following remain separate implementation tasks and must not be implied by this note:
 
 - replacing the synthetic demonstration source with application-owned market-data selection and a deliberate live/historical data flow;
-- rendering full OHLCV/candlestick or other series types rather than only the current close-price baseline projection;
+- additional renderer-neutral series types and configurable series composition beyond the current single-series candlestick demonstration;
 - multiple independently configured series, panes and indicator workflows;
 - drawing/annotation tools and their application-owned persistence;
 - persisted chart layouts, viewport and user interaction state;
