@@ -197,3 +197,5 @@ provider response index and returns no partial batch. The caller must apply the
 batch successfully before recording the prepared page cursor. This keeps
 canonical catalog application separate from traversal progress and does not
 finalize a market snapshot; see ADR-0072.
+
+Bybit V5 Inverse instrument discovery now has a typed prepared-page query contract and a required lifecycle partition plan. The query binds the Inverse operation, exchange, market family, filtered scope, category, page limit, lifecycle filter, and exact prepared cursor; documented filter provenance is retained without claiming exhaustive lifecycle coverage or snapshot consistency. HTTP transport and response-page validation remain separate follow-ups.
