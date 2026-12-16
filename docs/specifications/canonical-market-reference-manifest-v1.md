@@ -36,7 +36,8 @@ Every instrument has explicit `id`, `kind`, `base_asset_id`, `quote_asset_id`, a
 
 - `contract_kind`: tagged object with `kind` equal to `perpetual`, `dated_future` (plus RFC 3339 `expiry`), or `option` (plus `expiry`, positive decimal `strike`, `option_type`, `exercise_style`, and `settlement_style`).
 - `margin_model`: `linear` or `inverse`.
-- `margin_asset_id` and `settlement_asset_id`: stable canonical asset IDs.
+- `margin_asset_id`: stable canonical identity of the provider-defined reference margin denomination of the contract. It is not the set of assets eligible as collateral for a particular account or margin mode.
+- `settlement_asset_id`: stable canonical identity of the asset in which the contract settles realized PnL and other documented settlement flows; it is independent of `margin_asset_id`.
 - `contract_size`: positive exact decimal string `amount` and stable `asset_id` denomination.
 
 Option enum values are `call`/`put`, `european`/`american`/`bermudan`, and `cash_settled`/`physical_delivery`. Decimal quantities and strikes are strings to avoid binary floating-point conversion.

@@ -7,7 +7,7 @@
 
 Binance COIN-M Futures metadata exposes base, quote, and margin asset codes; raw contract lifecycle; an explicit quote-denominated contract multiplier; and separate standard and market contract-count filters. Unlike USD-M, order quantities count contracts rather than base-asset units.
 
-The canonical derivative model represents inverse PnL settlement in the underlying asset and can independently represent the collateral asset. The normalized provider model preserves the exact margin asset even when it differs from the base and quote assets.
+The canonical derivative model represents inverse PnL settlement in the underlying asset and independently represents the contract-level reference margin asset. The normalized provider model preserves the exact provider margin asset even when it differs from the base and quote assets. Account collateral eligibility remains outside canonical contract terms.
 
 ## Decision
 
@@ -17,7 +17,7 @@ Add a provider-specific adapter that:
 - Verifies that the normalized contract multiplier is denominated in the provider's quote asset.
 - Maps `PERPETUAL` to `ContractKind::Perpetual` and `CURRENT_QUARTER` / `NEXT_QUARTER` to `ContractKind::DatedFuture` using the exact parsed delivery instant. Unknown contract types fail closed.
 - Resolves the canonical derivative only through registered base/quote `AssetId` values and complete `CanonicalDerivativeTerms`.
-- Uses `MarginModel::Inverse`, the explicitly bound provider margin asset as collateral, and the base/underlying asset as the inverse PnL settlement asset.
+- Uses `MarginModel::Inverse`, the explicitly bound provider reference margin asset, and the base/underlying asset as the inverse PnL settlement asset.
 - Derives canonical contract size from the exact provider multiplier and quote-asset `AssetId`; it does not hardcode the commonly documented 100 USD BTC multiplier.
 - Preserves the provider contract count as `OrderQuantityUnit::Contracts` with the exact quote-denominated multiplier in both canonical identity and trading rules.
 - Creates generic trading rules only when both price tick and standard `LOT_SIZE` contract-count increment are available. The snapshot includes the minimum contract count and normalized status.
@@ -26,7 +26,7 @@ Add a provider-specific adapter that:
 
 ## Consequences
 
-COIN-M listings retain their inverse economics and exact contract multiplier without confusing contract counts with base-asset volume. Collateral identity remains independent from the underlying settlement asset. Perpetual and quarterly contracts can be resolved using stable canonical terms and exact expiry. Unknown contract types and incomplete canonical bindings fail explicitly. Incomplete filters do not prevent listing discovery but do prevent a generic rules snapshot.
+COIN-M listings retain their inverse economics and exact contract multiplier without confusing contract counts with base-asset volume. The contract-level reference margin asset remains independently represented from the underlying settlement asset; account collateral eligibility is outside canonical terms. Perpetual and quarterly contracts can be resolved using stable canonical terms and exact expiry. Unknown contract types and incomplete canonical bindings fail explicitly. Incomplete filters do not prevent listing discovery but do prevent a generic rules snapshot.
 
 ## References
 
