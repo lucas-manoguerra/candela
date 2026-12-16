@@ -10,6 +10,7 @@ use candela_domain::{
 use crate::{
     MarketDiscoveryBatch, MarketDiscoveryPartitionPlanExecution,
     MarketDiscoveryPartitionPlanExecutionError, MarketDiscoveryPreparedPageRequest,
+    MarketDiscoverySnapshotCoordinator, MarketDiscoverySnapshotCoordinatorError,
 };
 
 use super::{
@@ -114,6 +115,19 @@ impl BybitLinearInstrumentsPage {
         execution.record_prepared_page(&self.request, self.next_page_cursor())?;
         Ok(())
     }
+
+    /// Records this validated page through the snapshot coordinator that prepared it.
+    ///
+    /// The coordinator verifies the operation descriptor, partition, execution
+    /// identity, and expected cursor before advancing. Callers must successfully
+    /// apply any converted discovery batch before invoking this transition.
+    pub fn record_in_coordinator(
+        &self,
+        coordinator: &mut MarketDiscoverySnapshotCoordinator,
+    ) -> Result<(), BybitLinearInstrumentsPageError> {
+        coordinator.record_prepared_page(&self.request, self.next_page_cursor())?;
+        Ok(())
+    }
 }
 
 /// A validated Bybit Linear page could not be normalized into canonical discovery records.
@@ -157,15 +171,20 @@ pub enum BybitLinearInstrumentsPageError {
     /// The validated page could not advance its prepared plan execution.
     #[error(transparent)]
     Execution(#[from] MarketDiscoveryPartitionPlanExecutionError),
+    /// The snapshot coordinator rejected the prepared page transition.
+    #[error(transparent)]
+    Coordinator(#[from] MarketDiscoverySnapshotCoordinatorError),
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        MarketDiscoveryCoverage, MarketDiscoveryEffectiveQueryScope, MarketDiscoveryMarketFamily,
+        MarketDiscoveryCoverage, MarketDiscoveryEffectiveQueryScope,
+        MarketDiscoveryLifecycleCoverage, MarketDiscoveryMarketFamily,
         MarketDiscoveryPartitionPlanExecution, MarketDiscoveryQueryDescriptor,
-        MarketDiscoveryQueryParameter, MarketDiscoveryScope, bybit_linear_partition_plan,
+        MarketDiscoveryQueryParameter, MarketDiscoveryScope, MarketDiscoverySnapshotCoordinator,
+        bybit_linear_partition_plan,
     };
     use candela_domain::market::Exchange;
 
@@ -205,6 +224,38 @@ mod tests {
         (execution, request)
     }
 
+    fn coordinator(status: &str) -> MarketDiscoverySnapshotCoordinator {
+        let plan = bybit_linear_partition_plan().unwrap();
+        let scope = MarketDiscoveryScope::new(
+            Exchange::Bybit,
+            MarketDiscoveryMarketFamily::LinearDerivatives,
+            MarketDiscoveryCoverage::Filtered,
+        );
+        let effective = MarketDiscoveryEffectiveQueryScope::new(
+            scope,
+            [
+                MarketDiscoveryQueryParameter::new("category", "linear").unwrap(),
+                MarketDiscoveryQueryParameter::new("limit", "1000").unwrap(),
+                MarketDiscoveryQueryParameter::new("status", status).unwrap(),
+            ],
+        )
+        .unwrap();
+        let descriptor = MarketDiscoveryQueryDescriptor::new(
+            crate::BYBIT_LINEAR_INSTRUMENTS_OPERATION_ID,
+            effective,
+        )
+        .unwrap();
+        MarketDiscoverySnapshotCoordinator::new(
+            descriptor,
+            &plan,
+            MarketDiscoveryLifecycleCoverage::new([
+                candela_domain::instrument::TradingStatus::Trading,
+            ])
+            .unwrap(),
+            None,
+        )
+    }
+
     fn response(status: &str, cursor: &str) -> String {
         format!(
             r#"{{"retCode":0,"retMsg":"OK","result":{{"category":"linear","nextPageCursor":"{cursor}","list":[{{"symbol":"BTCUSDT","baseCoin":"BTC","quoteCoin":"USDT","contractType":"LinearPerpetual","status":"{status}"}}]}}}}"#
@@ -241,6 +292,56 @@ mod tests {
         assert_eq!(
             execution.partition("status:Trading").unwrap().status(),
             crate::MarketDiscoveryPartitionExecutionStatus::Complete
+        );
+    }
+
+    #[test]
+    fn records_a_validated_page_through_its_snapshot_coordinator() {
+        let mut coordinator = coordinator("Trading");
+        let request = coordinator.prepare_page_request("status:Trading").unwrap();
+        let cursor = "first%3DBTCUSDT%26last%3DBTCUSDT";
+        let page =
+            BybitLinearInstrumentsPage::parse(&response("Trading", cursor), &request).unwrap();
+
+        page.record_in_coordinator(&mut coordinator).unwrap();
+        assert_eq!(
+            coordinator
+                .partition("status:Trading")
+                .unwrap()
+                .expected_cursor(),
+            Some(cursor)
+        );
+        assert!(matches!(
+            page.record_in_coordinator(&mut coordinator),
+            Err(BybitLinearInstrumentsPageError::Coordinator(_))
+        ));
+        assert_eq!(
+            coordinator
+                .partition("status:Trading")
+                .unwrap()
+                .expected_cursor(),
+            Some(cursor)
+        );
+    }
+
+    #[test]
+    fn rejects_recording_a_page_through_an_independent_snapshot_coordinator() {
+        let origin = coordinator("Trading");
+        let request = origin.prepare_page_request("status:Trading").unwrap();
+        let page =
+            BybitLinearInstrumentsPage::parse(&response("Trading", "cursor-a"), &request).unwrap();
+        let mut independent = coordinator("Trading");
+
+        assert!(matches!(
+            page.record_in_coordinator(&mut independent),
+            Err(BybitLinearInstrumentsPageError::Coordinator(_))
+        ));
+        assert_eq!(
+            independent
+                .partition("status:Trading")
+                .unwrap()
+                .expected_cursor(),
+            None
         );
     }
 
