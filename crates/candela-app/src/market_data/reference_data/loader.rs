@@ -28,7 +28,7 @@ const SUPPORTED_SCHEMA_VERSION: u32 = 1;
 /// A fully validated in-memory canonical catalog and its audit provenance.
 #[derive(Debug, Eq, PartialEq)]
 pub struct CanonicalReferenceData {
-    catalog: MarketCatalog,
+    pub(super) catalog: MarketCatalog,
     schema_version: u32,
     provenance: BTreeMap<String, ReferenceDataProvenance>,
 }
@@ -50,6 +50,16 @@ impl CanonicalReferenceData {
     /// `binding:<exchange>:<reference>` namespaces.
     pub fn provenance(&self, record_key: &str) -> Option<&ReferenceDataProvenance> {
         self.provenance.get(record_key)
+    }
+
+    /// Returns the number of retained provenance records.
+    pub(super) fn provenance_record_count(&self) -> usize {
+        self.provenance.len()
+    }
+
+    /// Provides mutation access only inside the reference-data application boundary.
+    pub(super) fn catalog_mut(&mut self) -> &mut MarketCatalog {
+        &mut self.catalog
     }
 }
 

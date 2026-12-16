@@ -1,4 +1,6 @@
-﻿//! Versioned, application-owned canonical market reference data.
+//! Versioned, application-owned canonical market reference data.
+
+pub mod catalog_runtime;
 
 mod loader;
 mod manifest;
