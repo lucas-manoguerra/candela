@@ -17,6 +17,7 @@ mod market_discovery_query_descriptor;
 mod market_discovery_scope;
 mod market_discovery_snapshot_assessment;
 mod market_discovery_snapshot_consistency;
+mod market_discovery_snapshot_coordinator;
 pub mod providers;
 
 pub use market_discovery::{
@@ -61,6 +62,9 @@ pub use market_discovery_snapshot_assessment::MarketDiscoverySnapshotAssessment;
 pub use market_discovery_snapshot_consistency::{
     MarketDiscoverySnapshotConsistencyBasis, MarketDiscoverySnapshotConsistencyEvidence,
     MarketDiscoverySnapshotConsistencyEvidenceError,
+};
+pub use market_discovery_snapshot_coordinator::{
+    MarketDiscoverySnapshotCoordinator, MarketDiscoverySnapshotCoordinatorError,
 };
 pub use providers::binance::coinm_futures::{
     BinanceCoinmFuturesExchangeInfo, BinanceCoinmFuturesInstrument, BinanceCoinmFuturesParseError,
