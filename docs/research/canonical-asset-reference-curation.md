@@ -55,6 +55,17 @@ The requests were made at `2026-12-16T21:03:01Z` UTC. This is a point-in-time ob
 
 The separate V5 Get Coin Info endpoint documents `coin` plus per-chain `chain`, `chainType`, and `contractAddress` fields. Its official request examples use signed API credentials. No authenticated live BTC/ETH coin-info response was reviewed in this investigation; consequently no wallet/network binding is approved. A current authenticated response must be reviewed independently before any such binding is considered.
 
+## Inverse derivative terms — separate evidence
+
+The current public instrument response identifies both observed products as `InversePerpetual`, but the V5 instrument response schema does not expose a `contractSize` field. Bybit's separate Order Cost documentation explicitly states that inverse order quantity is denominated in USD and that **1 contract = 1 USD**. The same documentation says inverse contracts settle in their respective underlying coin; its UTA note distinguishes collateral from settlement: other eligible collateral assets may fund initial margin, while opening/closing fees remain payable in the respective settlement asset.
+
+| Candidate | Product kind | Quantity / contract size | Settlement denomination | Account-margin qualification |
+|---|---|---|---|---|
+| BTCUSD | Inverse perpetual | 1 contract = 1 USD | BTC | Underlying-denominated inverse model; UTA may use other eligible collateral for initial margin. |
+| ETHUSD | Inverse perpetual | 1 contract = 1 USD | ETH | Underlying-denominated inverse model; UTA may use other eligible collateral for initial margin. |
+
+This supports a candidate manifest `contract_size` of exact amount `1` denominated by the canonical USD asset, and an inverse settlement asset equal to the canonical underlying. It does **not** by itself settle how the current single `margin_asset_id` field should describe an inverse contract when UTA permits alternative collateral assets. The static derivative term must not be confused with an account's collateral policy. ADR-0058 currently describes underlying-denominated margin; reconcile that vocabulary with the current UTA behavior before publishing canonical derivative records. No instrument IDs or manifest records are approved by this research.
+
 ## Evidence register
 
 | Source | Claim supported | Limits |
@@ -64,8 +75,9 @@ The separate V5 Get Coin Info endpoint documents `coin` plus per-chain `chain`, 
 | [ISO — ISO 4217 currency codes](https://www.iso.org/iso-4217-currency-codes.html) | ISO 4217 provides standardized currency codes and explicitly maps USD to the US dollar. | Currency code evidence does not prove that an exchange instrument uses USD in a particular product; provider metadata must confirm it. |
 | [Bybit — Get Instruments Info](https://bybit-exchange.github.io/docs/v5/market/instrument) | Official market metadata contract, including category, symbol, baseCoin, quoteCoin, settleCoin, status, and cursor behavior. | Provider product metadata only; not proof of cross-exchange asset identity. |
 | [Bybit — Get Coin Info](https://bybit-exchange.github.io/docs/v5/asset/coin-info) | Official coin/chain metadata shape, including `coin`, `chain`, `chainType`, and `contractAddress`. | Documentation of response shape is not a reviewed live response for BTC/ETH and does not prove a universal network mapping. |
-| [Bybit — Inverse Contract FAQ](https://www.bybit.com/en/help-center/article/Inverse-Contract-FAQ) | BTCUSD/ETHUSD underlying naming and underlying-denominated margin, fees, and P&L for Inverse contracts. | Does not establish a Bybit wallet-chain mapping or a cross-exchange identity by itself. |
+| [Bybit — Inverse Contract FAQ](https://www.bybit.com/en/help-center/article/Inverse-Contract-FAQ) | BTCUSD/ETHUSD underlying naming and underlying-denominated inverse margin, fees, and P&L; UTA collateral exceptions are described separately in the Order Cost article. | Does not establish a Bybit wallet-chain mapping or a cross-exchange identity by itself. |
 | [Bybit — Introduction to Inverse Perpetual and Expiry Contracts](https://www.bybit.com/en/help-center/article/Introduction-to-Inverse-Contract) | Inverse contract value is USD-denominated and settled in the underlying; product-level contract semantics. | Does not establish current listings or the current live coin-code set. |
+| [Bybit — Order Cost (Perpetual and Expiry Contracts)](https://www.bybit.com/en/help-center/article/Order-Cost-USDT-Contract) | Inverse quantity is denominated in USD; 1 contract equals 1 USD; inverse settlement/fees use the respective coin, with UTA collateral behavior explicitly distinguished. | Does not provide canonical asset IDs or prove the provider reference bindings; account collateral policy is not identical to the static derivative margin denomination. |
 
 ## Publication blockers and required follow-up
 
@@ -74,11 +86,11 @@ The separate V5 Get Coin Info endpoint documents `coin` plus per-chain `chain`, 
 3. The live instrument response confirms `quoteCoin: USD` for the two observed contracts. Before publication, validate the canonical fiat identity and retain ISO 4217 provenance; never infer USD from a symbol suffix or equate it with USDT, USDC, or a tokenized dollar.
 4. Review whether the current `ExchangeAssetReference` can safely represent the required scope. If a reference must distinguish market-account units from network-specific deposit/withdrawal assets, design that distinction explicitly before adding bindings; do not smuggle it into an undocumented string convention.
 5. Assign opaque stable IDs only after the evidence and scope are approved. Record a rationale, RFC 3339 review timestamp, and direct source URLs on each asset and binding record.
-6. Curate the canonical derivative separately. For Bybit Inverse, verify the complete terms and exact contract-size denomination required by ADR-0058; do not create an instrument merely because a symbol exists.
+6. The official Order Cost documentation now supports `1 USD` per inverse contract for BTCUSD/ETHUSD and underlying settlement. Before publishing derivative records, reconcile ADR-0058 and the manifest `margin_asset_id` semantics with UTA alternative-collateral behavior; do not conflate static contract denomination with account collateral policy.
 
 ## Recommendation
 
-Do **not** modify the manifest in this issue. BTC, ETH, and USD are credible candidates for a narrowly scoped Bybit Inverse reference set, but the Bybit coin/chain records and live instrument fields have not yet been reviewed as a complete evidence package. USDT and wrapped/bridged assets remain explicitly outside this candidate set. Keep the embedded manifest empty and discovery disabled until the publication blockers above are resolved and the resulting IDs, bindings, and derivative terms receive review.
+Do **not** modify the manifest in this issue. BTC, ETH, and USD are credible candidates for a narrowly scoped Bybit Inverse reference set, and the live market-instrument fields have now been reviewed. Bybit coin/chain records and the distinction between static derivative margin denomination and UTA collateral policy remain unresolved. USDT and wrapped/bridged assets remain explicitly outside this candidate set. Keep the embedded manifest empty and discovery disabled until the publication blockers above are resolved and the resulting IDs, bindings, and derivative terms receive review.
 
 ## References
 
