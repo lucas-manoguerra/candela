@@ -3,6 +3,8 @@
 mod contract_common;
 pub mod inverse;
 pub mod inverse_discovery;
+pub mod inverse_partition_plan;
+pub mod inverse_query;
 pub mod linear;
 pub mod linear_discovery;
 pub mod linear_page;
