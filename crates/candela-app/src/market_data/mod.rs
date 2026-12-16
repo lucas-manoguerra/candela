@@ -7,5 +7,6 @@ pub mod bybit_discovery;
 pub mod bybit_discovery_application;
 pub mod bybit_worker;
 pub mod reference_data;
+pub(crate) mod status;
 
 pub use reference_data::catalog_runtime;
