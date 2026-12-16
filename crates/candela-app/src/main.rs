@@ -19,23 +19,25 @@ fn main() -> Result<()> {
     );
 
     let persistence = workspace::WorkspacePersistence::open();
-    let market_catalog_runtime = match market_data::catalog_runtime::start_embedded_market_catalog()
-    {
-        Ok(runtime) => {
-            info!(
-                readiness = ?runtime.initial_readiness(),
-                "Canonical market catalog runtime started"
-            );
-            Some(runtime)
-        }
-        Err(error) => {
-            error!(
-                %error,
-                "Canonical market reference data bootstrap failed; market discovery remains disabled"
-            );
-            None
-        }
-    };
+    let (market_data_status, market_catalog_runtime) =
+        match market_data::catalog_runtime::start_embedded_market_catalog() {
+            Ok(runtime) => {
+                let status =
+                    market_data::status::MarketDataStatus::Catalog(runtime.initial_readiness());
+                info!(
+                    readiness = ?runtime.initial_readiness(),
+                    "Canonical market catalog runtime started"
+                );
+                (status, Some(runtime))
+            }
+            Err(error) => {
+                error!(
+                    %error,
+                    "Canonical market reference data bootstrap failed; market discovery remains disabled"
+                );
+                (market_data::status::MarketDataStatus::BootstrapFailed, None)
+            }
+        };
     // Keep the owner alive for the full desktop application lifetime. Its worker
     // is independent of GPUI and all catalog commands use its bounded queue.
     let _market_catalog_runtime = market_catalog_runtime;
@@ -50,7 +52,16 @@ fn main() -> Result<()> {
             let generation = persistence.generation.clone();
 
             gpui::open_window(gpui::WindowOptions::default(), cx, move |window, cx| {
-                cx.new(|cx| shell::CandelaShell::new(window, cx, restored_state, store, generation))
+                cx.new(|cx| {
+                    shell::CandelaShell::new(
+                        window,
+                        cx,
+                        restored_state,
+                        store,
+                        generation,
+                        market_data_status,
+                    )
+                })
             })
             .detach_and_log_err(cx);
 

@@ -9,7 +9,10 @@ use std::{
     time::Duration,
 };
 
-use crate::chart::{CHART_PANEL, ChartWorkspacePanel};
+use crate::{
+    chart::{CHART_PANEL, ChartWorkspacePanel},
+    market_data::status::MarketDataStatus,
+};
 use candela_storage::SqliteWorkspaceStateStore;
 use gpui::{
     App, AppContext, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
@@ -127,6 +130,7 @@ pub(crate) struct CandelaShell {
     _appearance_subscription: Option<Subscription>,
     store: Option<Arc<Mutex<SqliteWorkspaceStateStore>>>,
     generation: Arc<AtomicU64>,
+    market_data_status: MarketDataStatus,
 }
 
 impl CandelaShell {
@@ -136,6 +140,7 @@ impl CandelaShell {
         restored_state: Option<DockAreaState>,
         store: Option<Arc<Mutex<SqliteWorkspaceStateStore>>>,
         generation: Arc<AtomicU64>,
+        market_data_status: MarketDataStatus,
     ) -> Self {
         register_workspace_panels(cx);
         let (dock_area, dock_skin) =
@@ -165,6 +170,7 @@ impl CandelaShell {
             _appearance_subscription: None,
             store,
             generation,
+            market_data_status,
         };
 
         cx.subscribe_in(
@@ -384,7 +390,7 @@ impl Render for CandelaShell {
                     .py_1()
                     .bg(theme.status_bar)
                     .text_color(theme.foreground)
-                    .child("Datos de mercado: desconectados"),
+                    .child(self.market_data_status.label()),
             )
     }
 }
