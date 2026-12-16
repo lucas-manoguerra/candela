@@ -1,86 +1,87 @@
 # candela-chart and GPUI adapter boundary
 
-- Status: Proposed
-- Related issue: [#120](https://github.com/lucas-manoguerra/candela/issues/120)
-- Scope: architecture boundary only; no widget or provider implementation
+- Status: implemented boundary; feature integration remains in progress
+- Original architecture issue: [#120](https://github.com/lucas-manoguerra/candela/issues/120)
+- Current documentation reconciliation: [#167](https://github.com/lucas-manoguerra/candela/issues/167)
+- Application checkout: `candela`
+- Chart library: independent repository `candela-chart`
 
-## Decision proposal
+## Architecture boundary
 
-Keep `candela-chart` renderer- and framework-neutral. The desktop application owns the adapter that translates chart scenes into GPUI drawing operations.
-
-The dependency direction is one-way:
+`candela-chart` remains renderer- and framework-neutral. `candela-app` owns the GPUI adapter and composes the chart library with domain data and desktop input/lifecycle. The dependency direction is one-way:
 
 ```text
 candela-app
-  ├── GPUI shell, windows, input and lifecycle
-  ├── chart adapter (GPUI-specific)
-  ├── candela-domain
-  ├── candela-storage
-  └── candela-chart
-        └── renderer-neutral chart model, layout, scales and scenes
+  |-- GPUI shell, panel lifecycle and native input
+  |-- app-owned chart projection, interaction state and GPUI renderer
+  |-- candela-domain (exact market values and market-bar series)
+  |-- candela-storage (application persistence boundaries)
+  |-- candela-chart (renderer-neutral chart data, layout, scales,
+      interaction contracts, scene builders and primitives)
 ```
 
-Neither `candela-chart` nor `candela-domain` may depend on GPUI, `candela-app`, or desktop lifecycle types. The adapter belongs inside `crates/candela-app`; it should initially be a focused module (for example, `src/chart/`) rather than a new workspace crate. A separate crate is only justified if another frontend needs to reuse the adapter-independent orchestration.
+`candela-chart` and `candela-domain` must not depend on GPUI or `candela-app`, and neither library owns desktop lifecycle. The chart crate is consumed as an independently versioned Git dependency declared only by `crates/candela-app/Cargo.toml`; the current pin is `candela-chart` revision `c614cb2caedeacf32595ae22242b02b2a59b3e59`. It is not a workspace member. The GPUI-facing dependency is the separately pinned GPUI Kit facade at `dc8c190254a760486632b5a8f819ae7d9e360c2d`, targeting the official GPUI 0.3.0 runtime. These are distinct dependency decisions and must be updated deliberately.
 
-## Dependency placement
+## Implemented application adapter
 
-Declare `candela-chart` as a dependency of `crates/candela-app/Cargo.toml`, not as a dependency of `candela-domain`, `candela-storage`, or the chart crate itself. Because the chart project is a separate repository, local development may use a path override outside committed manifests; the committed application dependency should use a reviewed, immutable Git revision until the chart library has a published release policy.
+The current adapter is a focused module under `crates/candela-app/src/chart/`:
 
-Do not add `candela-chart` as a member of this workspace. Its independent repository and release lifecycle are intentional. Do not change the root workspace dependency table merely to expose it to unrelated crates.
+| Module | Responsibility |
+| --- | --- |
+| `mod.rs` | Keeps the adapter private to the app and exposes the panel and renderer-neutral `RenderScene` to app code. |
+| `market_series.rs` | Projects a domain `MarketBarSeries` into chart `SeriesBuffer`, `SharedTimeDomain` and `SeriesIndexMap`. |
+| `panel.rs` | Composes the workspace panel, layout, baseline scene builder, app-side state and GPUI pointer/scroll handlers. |
+| `gpui_renderer.rs` | Translates renderer-neutral scene commands and primitives into GPUI canvas drawing and text. |
+| `viewport.rs` | Owns app-side horizontal time viewport, plot bounds, horizontal pan and zoom state. |
+| `price_scale.rs` | Owns app-side price range/scale state and routes plot and price-axis gestures. |
+| `crosshair.rs` | Resolves pointer coordinates to shared time and price values and appends crosshair scene commands. |
+| `crosshair_price_marker.rs`, `crosshair_time_marker.rs` | Build the app-owned price/time axis annotations for the crosshair. |
+| `demo_market_series.rs` | Supplies deterministic synthetic data for the current panel demonstration. It is not a provider or live feed. |
 
-The current `candela-app` manifest does not yet declare `candela-chart`. The current app shell contains placeholder workspace panels; the chart panel is not an implemented chart widget.
+These modules are application presentation state, not a second source of financial truth. The domain retains instrument identity, timeframe and exact `Price`/`Volume` values. The current projection preserves UTC timestamp nanoseconds and date-only trading-date coordinates. It deliberately plots close prices only and performs the explicit lossy `Price::to_f64_lossy` conversion at the chart boundary, validating the result as a finite chart value. OHLCV remains in the source domain series; the projection does not rewrite it or perform financial calculations.
 
-## Public chart API and translation
+The current panel builds a baseline scene from synthetic demonstration data. It does not yet subscribe to the market-data runtime, provider discovery, a live trade stream, or persisted chart-workspace state. A successful chart render is therefore not evidence of live market data.
 
-The current `candela-chart` public crate surface exports modules for `data`, `layout`, `scale`, `time`, `values`, `render`, `interaction`, and `drawing`.
+## GPUI renderer contract
 
-The adapter should consume these public contracts rather than recreate their calculations:
+`gpui_renderer.rs` consumes `candela_chart::render::RenderScene` and translates its ordered commands. The supported primitive mapping covers rectangles, lines, polylines, polygons, circles and text. The renderer:
 
-- Data: `SeriesBuffer<T>`, `Observation<T>`, `SharedTimeDomain`, and `SeriesIndexMap` represent ordered observations and their shared time coordinates. Rebuild index maps when either the series or shared domain changes.
-- Layout: `ChartLayout::compute` and `PaneLayout` provide chart-local logical-pixel bounds for panes, plots, and axes. Recompute layout when the GPUI content bounds or layout options change.
-- Scales and viewport: use `HorizontalScaleTransform`, `PriceScale`, `PriceTransform`, `TimeScale`, and viewport APIs for chart coordinate calculations. Do not duplicate scale math in the GPUI adapter.
-- Scene: scene builders produce a `RenderScene` containing ordered `SceneCommand` values and renderer-neutral `Primitive` variants. The adapter translates each command in painter order, preserving its layer and insertion order. If layer sorting is required, call the chart scene's stable `sort_by_layer` deliberately before translation.
-- Styles: map `Color` as non-premultiplied sRGBA, `Stroke` width and pattern as logical-pixel styling, and the exposed dash/gap pair to the GPUI path API. Map points and rectangles without changing their chart-local logical-pixel coordinate system.
-- Interaction and drawings: chart-side controllers and routers resolve chart semantics; the GPUI view owns native pointer, wheel, keyboard, focus, and capture events and forwards normalized input to chart APIs. Persist drawing state through application-owned persistence, not through GPUI objects in the chart crate.
+- keeps chart coordinates and stroke dimensions in logical pixels and applies the canvas origin when translating points;
+- paints commands in the supplied insertion order and does not sort by layer;
+- clips painting to the GPUI canvas bounds; the current scene contract does not provide general per-command clipping metadata;
+- maps straight sRGBA into GPUI color values without pre-multiplying alpha a second time;
+- maps stroke width and the exposed dash/gap pair to GPUI path styling;
+- shapes single-line text through GPUI using its system text system, left alignment and a line height of 1.2 times the scene size; embedded line breaks are rejected. The chart text primitive does not carry a font family, weight, alignment, wrapping or shaping result.
 
-The scene's current primitive set is `Rectangle`, `Line`, `Polyline`, `Polygon`, `Circle`, and `Text`. `RenderScene::push` validates primitives and preserves insertion order; layer sorting is explicit and stable. The scene owns no GPU resources and does not perform text shaping.
+Unsupported or invalid drawing operations are surfaced through the renderer's error/logging path rather than silently treated as chart-domain behavior. The adapter does not introduce GPU resource ownership into `candela-chart`.
 
-## Ownership and update flow
+## Input and interaction ownership
 
-1. The application/domain layer owns instrument identity, exact financial values, selected timeframe, and application workflows.
-2. The chart adapter owns the chart-facing projection of those values, the shared time domain, per-series buffers/index maps, chart layout, viewport, and current scene. These are derived presentation state, not a second source of financial truth.
-3. On data or viewport changes, the adapter updates or rebuilds the affected chart structures, computes layout/scales, invokes the relevant scene builders, and produces a new scene.
-4. The GPUI view translates the scene during rendering. It must not mutate domain data or chart state as a side effect of painting.
-5. Input events flow from GPUI to the adapter/controller, which invokes chart interaction APIs and updates the view when the resulting state changes.
-6. Resize invalidates layout and scene geometry. Data changes invalidate affected series mappings/ranges and scene output. Style/theme changes invalidate scene styling or only the renderer cache as appropriate. Cache keys and fine-grained invalidation should be introduced only after profiling.
+GPUI owns native event delivery and panel invalidation. The app adapter translates those events into chart-library interaction contracts and app-owned viewport/scale state:
 
-The domain stores prices and volumes as exact decimal values. The chart library's numeric chart values use validated `f64`-oriented types. Any lossy conversion must happen explicitly at the chart presentation boundary (for example, through the domain's named `to_f64_lossy` conversion), never in financial calculations, persistence, or provider normalization.
+- plot dragging supports horizontal time panning, vertical price-range panning and diagonal two-dimensional panning within one captured gesture; direction may change during the gesture;
+- dragging the price-axis gutter changes the price range independently;
+- wheel/precise-scroll input over the plot navigates the horizontal time viewport; wheel input over the price axis changes the price range;
+- the crosshair resolves the pointer against the shared time domain and current price scale, then appends renderer-neutral scene commands and app-owned axis markers;
+- ending, cancelling or resizing an active gesture releases its interaction/capture state.
 
-## Renderer translation rules
+The adapter must not mutate domain observations as a side effect of rendering or input navigation. Layout, viewport, scale, crosshair and scene state are derived presentation state owned by the app panel/adapter.
 
-- Treat chart coordinates as logical pixels, not physical framebuffer pixels. Let GPUI handle device scale conversion.
-- Preserve primitive order within each layer. Do not reorder translucent fills, outlines, or labels for batching unless equivalence is proven.
-- Apply clipping at the appropriate pane/plot boundary in the GPUI drawing context. Builders that already clip their own geometry do not imply that every primitive in every scene is globally clipped.
-- Preserve alpha semantics; convert straight sRGBA to the representation expected by GPUI exactly once.
-- Preserve stroke width and dash/gap lengths in logical pixels.
-- Text currently carries origin, content, size, and color, but no font family, weight, alignment, wrapping, or shaping result. The first adapter must define a deterministic default mapping. Rich typography or text measurement requirements should become explicit chart API contracts rather than hidden GPUI dependencies.
-- Unsupported primitives or styles must be handled explicitly (a clear adapter error or a documented fallback), not silently dropped.
+## Remaining boundaries and work
 
-## Current integration constraints and open gaps
+The initial renderer and demonstration panel are integrated; they are not a complete analysis workstation. The following remain separate implementation tasks and must not be implied by this note:
 
-- The current app shell is a GPUI-based composition root with placeholder panels; no chart dependency or chart adapter exists yet.
-- The app-facing component layer is GPUI Kit pinned to immutable revision `dc8c190254a760486632b5a8f819ae7d9e360c2d`, while the runtime baseline remains the official GPUI 0.3.0 API. ADR-0073 records this distinction and the dependency-graph validation policy. Treat the facade revision and runtime version as separate pinned decisions; do not infer compatibility with other GPUI Kit or GPUI Pre releases.
-- `candela-chart` is an unpublished, independent crate at version `0.1.0`. Pin an immutable revision in the app dependency and update it deliberately.
-- The scene API has no renderer callback, GPU resource lifecycle, font metrics, text alignment, or general scene-level clip metadata. Those concerns belong in the app adapter unless a reusable renderer-neutral contract is required by more than one frontend.
-- The Baseline Series contract and `BaselineSceneBuilder` implementation, including edge-case integration coverage, are now integrated in `candela-chart` main. The app may rely on that public surface at the reviewed chart-library revision.
+- replacing the synthetic demonstration source with application-owned market-data selection and a deliberate live/historical data flow;
+- rendering full OHLCV/candlestick or other series types rather than only the current close-price baseline projection;
+- multiple independently configured series, panes and indicator workflows;
+- drawing/annotation tools and their application-owned persistence;
+- persisted chart layouts, viewport and user interaction state;
+- keyboard/touch/accessibility behavior beyond the currently wired pointer and scroll interactions;
+- measured rendering optimizations, fine-grained invalidation and cache policy;
+- richer typography or reusable scene-level clipping contracts, if a second renderer or frontend demonstrates that these belong in the renderer-neutral chart API.
 
-## Follow-up work (separate issues)
+Any reusable renderer-neutral requirement belongs in `candela-chart` behind a focused API issue. GPUI-specific behavior, native input, text shaping, canvas clipping and desktop lifecycle remain in `candela-app`. Do not move GPUI types, financial calculations or persistence ownership into the chart library.
 
-1. **Add the chart dependency.** Pin the reviewed `candela-chart` revision in `candela-app` and compile a minimal import-only integration. Keep ownership in `crates/candela-app/Cargo.toml`.
-2. **Implement scene translation.** Add a GPUI-specific renderer under `crates/candela-app/src/chart/`; test every primitive, alpha, dash pattern, painter order, clipping, and resize behavior.
-4. **Connect chart state and input.** Integrate series/domain/index-map lifecycle, viewport/layout invalidation, and GPUI input routing in the chart panel. Keep this separate from the first renderer proof.
-5. **Define typography and unsupported-feature contracts.** Create chart-library issues for any reusable text or clipping semantics; do not add GPUI types to `candela-chart`.
+## Validation guidance
 
-## Validation for implementation issues
-
-For each implementation PR, run the workspace's locked formatting, lint, check, and test commands, plus a targeted GPUI smoke test for the platform/backend actually exercised. Record the exact GPUI package/revision and target platform in CI or PR notes. A successful compile alone does not establish runtime support on every desktop backend.
+For changes to the adapter, run the locked workspace formatting, lint, check and test commands, plus the GPUI consumer smoke test for the target platform. Record the exact `candela-chart` Git revision, GPUI Kit revision, official GPUI runtime baseline and target platform used. A successful compile alone does not establish runtime support on every desktop backend.
