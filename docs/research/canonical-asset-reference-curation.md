@@ -42,6 +42,19 @@ The current Bybit API documentation defines the market endpoint fields and a sep
 
 The `USD` reference is a quote/denomination code, not evidence that Bybit exposes a transferable USD crypto balance. It must only be bound to the canonical fiat currency identity if the live Inverse metadata confirms that exact code. It must never be confused with USDT, USDC, or a tokenized dollar representation.
 
+## Current Bybit Inverse market observation
+
+A live read-only query of the public V5 endpoint was performed on 2026-12-16. Requests used `GET https://api.bybit.com/v5/market/instruments-info?category=inverse&symbol=<symbol>`. Both responses returned `retCode: 0`, `retMsg: OK`, and `result.category: inverse`.
+
+| Requested symbol | API response time (UTC) | `contractType` | `status` | `baseCoin` | `quoteCoin` | `settleCoin` |
+|---|---|---|---|---|---|---|
+| `BTCUSD` | `2026-12-16T21:02:59.031Z` | `InversePerpetual` | `Trading` | `BTC` | `USD` | `BTC` |
+| `ETHUSD` | `2026-12-16T21:02:59.505Z` | `InversePerpetual` | `Trading` | `ETH` | `USD` | `ETH` |
+
+The requests were made at `2026-12-16T21:03:01Z` UTC. This is a point-in-time observation of Bybit's **market instrument namespace**, not a durable listing guarantee and not evidence of deposit/withdrawal network identity. It confirms that the current inverse market metadata emits the exact provider references `BTC`, `ETH`, and `USD` for these two instruments. The observed `priceFilter` and `lotSizeFilter` values are market-rule metadata and do not establish canonical asset identity; they are intentionally not copied into the reference manifest.
+
+The separate V5 Get Coin Info endpoint documents `coin` plus per-chain `chain`, `chainType`, and `contractAddress` fields. Its official request examples use signed API credentials. No authenticated live BTC/ETH coin-info response was reviewed in this investigation; consequently no wallet/network binding is approved. A current authenticated response must be reviewed independently before any such binding is considered.
+
 ## Evidence register
 
 | Source | Claim supported | Limits |
@@ -56,9 +69,9 @@ The `USD` reference is a quote/denomination code, not evidence that Bybit expose
 
 ## Publication blockers and required follow-up
 
-1. Retrieve and archive a reviewed, current Bybit V5 Inverse instrument response for each proposed product. Confirm the exact `baseCoin`, `quoteCoin`, and `settleCoin` values and the adapter's normalized representation.
+1. The current public Bybit V5 Inverse instrument responses for `BTCUSD` and `ETHUSD` are now recorded above, including server timestamps and exact `baseCoin`, `quoteCoin`, and `settleCoin` values. Revalidate them at publication time and verify the adapter-normalized representation against the captured fields.
 2. Retrieve and review the current Bybit coin-information records for BTC and ETH, including every returned chain and contract address. Determine whether the provider's market coin code represents one internal asset across those networks or whether a market-code-to-wallet-asset distinction is needed.
-3. Confirm that the Bybit inverse quote code is exactly `USD` in the current instrument response. Treat it as a fiat denomination and retain ISO 4217 evidence; do not infer it from a symbol suffix alone.
+3. The live instrument response confirms `quoteCoin: USD` for the two observed contracts. Before publication, validate the canonical fiat identity and retain ISO 4217 provenance; never infer USD from a symbol suffix or equate it with USDT, USDC, or a tokenized dollar.
 4. Review whether the current `ExchangeAssetReference` can safely represent the required scope. If a reference must distinguish market-account units from network-specific deposit/withdrawal assets, design that distinction explicitly before adding bindings; do not smuggle it into an undocumented string convention.
 5. Assign opaque stable IDs only after the evidence and scope are approved. Record a rationale, RFC 3339 review timestamp, and direct source URLs on each asset and binding record.
 6. Curate the canonical derivative separately. For Bybit Inverse, verify the complete terms and exact contract-size denomination required by ADR-0058; do not create an instrument merely because a symbol exists.
