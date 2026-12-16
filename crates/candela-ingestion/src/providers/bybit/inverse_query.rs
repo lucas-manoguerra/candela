@@ -57,9 +57,10 @@ impl BybitInverseInstrumentStatus {
 
 /// A validated provider-specific query for one Bybit Inverse instruments-info page.
 ///
-/// The cursor is copied unchanged from the prepared partition request. Query
-/// parameter serialization and URL encoding belong to the eventual HTTP adapter;
-/// this value does not perform network I/O or claim that a request was dispatched.
+/// The lifecycle status is derived from the prepared partition identifier, allowing all
+/// partitions to share one operation descriptor. The cursor is copied unchanged from the
+/// prepared request. Query serialization and URL encoding belong to the HTTP adapter; this
+/// value does not perform network I/O or claim that a request was dispatched.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BybitInverseInstrumentsPageQuery {
     status: BybitInverseInstrumentStatus,
@@ -71,8 +72,7 @@ impl BybitInverseInstrumentsPageQuery {
     ///
     /// Requires an explicitly filtered lifecycle partition. This avoids Bybit's
     /// implicit default, which returns only Trading and PendingOpen instruments.
-    /// The caller must plan all required provider statuses separately when it
-    /// intends to cover the complete lifecycle universe.
+    /// The exact status is read from the partition identifier, not the shared operation descriptor.
     pub fn from_prepared(
         prepared: &MarketDiscoveryPreparedPageRequest,
     ) -> Result<Self, BybitInverseInstrumentsPageQueryError> {
@@ -94,7 +94,7 @@ impl BybitInverseInstrumentsPageQuery {
         }
 
         for parameter in effective.parameters() {
-            if !matches!(parameter.key(), "category" | "limit" | "status") {
+            if !matches!(parameter.key(), "category" | "limit") {
                 return Err(BybitInverseInstrumentsPageQueryError::UnexpectedParameter(
                     parameter.key().to_owned(),
                 ));
@@ -107,19 +107,13 @@ impl BybitInverseInstrumentsPageQuery {
             return Err(BybitInverseInstrumentsPageQueryError::InvalidLimit);
         }
 
-        let raw_status = effective
-            .parameter("status")
+        let raw_status = prepared
+            .partition_id()
+            .strip_prefix("status:")
             .ok_or(BybitInverseInstrumentsPageQueryError::MissingStatus)?;
         let status = BybitInverseInstrumentStatus::parse(raw_status).ok_or_else(|| {
             BybitInverseInstrumentsPageQueryError::UnsupportedStatus(raw_status.to_owned())
         })?;
-        let expected_partition = format!("status:{}", status.as_query_value());
-        if prepared.partition_id() != expected_partition {
-            return Err(BybitInverseInstrumentsPageQueryError::PartitionMismatch {
-                expected: expected_partition,
-                actual: prepared.partition_id().to_owned(),
-            });
-        }
 
         Ok(Self {
             status,
@@ -186,20 +180,12 @@ pub enum BybitInverseInstrumentsPageQueryError {
     /// The page size must be the documented maximum of 1000.
     #[error("Bybit Inverse instruments-info requires limit=1000")]
     InvalidLimit,
-    /// An explicit lifecycle status filter is required.
-    #[error("Bybit Inverse instruments-info requires an explicit status filter")]
+    /// The prepared partition identifier must declare a lifecycle status.
+    #[error("Bybit Inverse prepared partition requires an explicit status identifier")]
     MissingStatus,
     /// The provider status is not recognized by this adapter contract.
     #[error("unsupported Bybit Inverse instruments-info status {0}")]
     UnsupportedStatus(String),
-    /// The prepared partition identifier does not correspond to its status filter.
-    #[error("prepared partition {actual} does not match expected partition {expected}")]
-    PartitionMismatch {
-        /// Expected provider-specific partition identifier.
-        expected: String,
-        /// Actual prepared partition identifier.
-        actual: String,
-    },
 }
 
 #[cfg(test)]
@@ -221,7 +207,6 @@ mod tests {
             [
                 MarketDiscoveryQueryParameter::new("category", "inverse").unwrap(),
                 MarketDiscoveryQueryParameter::new("limit", "1000").unwrap(),
-                MarketDiscoveryQueryParameter::new("status", status).unwrap(),
             ],
         )
         .unwrap();
@@ -271,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_implicit_default_status_scope() {
+    fn rejects_a_partition_without_an_explicit_lifecycle_status() {
         let scope = MarketDiscoveryScope::new(
             Exchange::Bybit,
             MarketDiscoveryMarketFamily::InverseDerivatives,
@@ -289,7 +274,7 @@ mod tests {
             MarketDiscoveryQueryDescriptor::new(BYBIT_INVERSE_INSTRUMENTS_OPERATION_ID, effective)
                 .unwrap();
         let execution = crate::MarketDiscoveryPartitionExecution::new(
-            MarketDiscoveryPartition::new("status:Trading", true).unwrap(),
+            MarketDiscoveryPartition::new("all", true).unwrap(),
         );
         let request = execution.prepare_page_request(descriptor).unwrap();
 
@@ -311,7 +296,6 @@ mod tests {
             [
                 MarketDiscoveryQueryParameter::new("category", "inverse").unwrap(),
                 MarketDiscoveryQueryParameter::new("limit", "1000").unwrap(),
-                MarketDiscoveryQueryParameter::new("status", "Trading").unwrap(),
                 MarketDiscoveryQueryParameter::new("baseCoin", "BTC").unwrap(),
             ],
         )
@@ -333,24 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn recognizes_every_documented_inverse_status_filter() {
-        for status in [
-            "PreLaunch",
-            "Trading",
-            "PendingOpen",
-            "Settling",
-            "Delivering",
-            "Closed",
-        ] {
-            assert!(
-                BybitInverseInstrumentsPageQuery::from_prepared(&prepared(status, None)).is_ok()
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_a_partition_that_does_not_match_its_status_filter() {
-        // A mismatched partition is rejected before a query can be constructed.
+    fn rejects_status_parameter_from_the_shared_snapshot_descriptor() {
         let scope = MarketDiscoveryScope::new(
             Exchange::Bybit,
             MarketDiscoveryMarketFamily::InverseDerivatives,
@@ -369,13 +336,61 @@ mod tests {
             MarketDiscoveryQueryDescriptor::new(BYBIT_INVERSE_INSTRUMENTS_OPERATION_ID, effective)
                 .unwrap();
         let execution = crate::MarketDiscoveryPartitionExecution::new(
-            MarketDiscoveryPartition::new("status:PreLaunch", true).unwrap(),
+            MarketDiscoveryPartition::new("status:Trading", true).unwrap(),
         );
         let request = execution.prepare_page_request(descriptor).unwrap();
-        assert!(matches!(
+
+        assert_eq!(
             BybitInverseInstrumentsPageQuery::from_prepared(&request),
-            Err(BybitInverseInstrumentsPageQueryError::PartitionMismatch { .. })
-        ));
+            Err(BybitInverseInstrumentsPageQueryError::UnexpectedParameter(
+                "status".to_owned()
+            ))
+        );
+    }
+    #[test]
+    fn recognizes_every_documented_inverse_status_filter() {
+        for status in [
+            "PreLaunch",
+            "Trading",
+            "PendingOpen",
+            "Settling",
+            "Delivering",
+            "Closed",
+        ] {
+            assert!(
+                BybitInverseInstrumentsPageQuery::from_prepared(&prepared(status, None)).is_ok()
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_an_unrecognized_partition_lifecycle_status() {
+        let scope = MarketDiscoveryScope::new(
+            Exchange::Bybit,
+            MarketDiscoveryMarketFamily::InverseDerivatives,
+            MarketDiscoveryCoverage::Filtered,
+        );
+        let effective = MarketDiscoveryEffectiveQueryScope::new(
+            scope,
+            [
+                MarketDiscoveryQueryParameter::new("category", "inverse").unwrap(),
+                MarketDiscoveryQueryParameter::new("limit", "1000").unwrap(),
+            ],
+        )
+        .unwrap();
+        let descriptor =
+            MarketDiscoveryQueryDescriptor::new(BYBIT_INVERSE_INSTRUMENTS_OPERATION_ID, effective)
+                .unwrap();
+        let execution = crate::MarketDiscoveryPartitionExecution::new(
+            MarketDiscoveryPartition::new("status:UnknownProviderState", true).unwrap(),
+        );
+        let request = execution.prepare_page_request(descriptor).unwrap();
+        assert_eq!(
+            BybitInverseInstrumentsPageQuery::from_prepared(&request),
+            Err(BybitInverseInstrumentsPageQueryError::UnsupportedStatus(
+                "UnknownProviderState".to_owned()
+            ))
+        );
     }
 
     #[test]
@@ -386,7 +401,6 @@ mod tests {
                 [
                     MarketDiscoveryQueryParameter::new("category", category).unwrap(),
                     MarketDiscoveryQueryParameter::new("limit", limit).unwrap(),
-                    MarketDiscoveryQueryParameter::new("status", "Trading").unwrap(),
                 ],
             )
             .unwrap();

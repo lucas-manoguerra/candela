@@ -6,6 +6,7 @@ pub mod inverse_discovery;
 pub mod inverse_page;
 pub mod inverse_partition_plan;
 pub mod inverse_query;
+pub mod inverse_snapshot;
 pub mod linear;
 pub mod linear_discovery;
 pub mod linear_page;

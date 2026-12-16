@@ -205,7 +205,6 @@ mod tests {
             [
                 MarketDiscoveryQueryParameter::new("category", "inverse").unwrap(),
                 MarketDiscoveryQueryParameter::new("limit", "1000").unwrap(),
-                MarketDiscoveryQueryParameter::new("status", status).unwrap(),
             ],
         )
         .unwrap();
@@ -223,7 +222,7 @@ mod tests {
         (execution, request)
     }
 
-    fn coordinator(status: &str) -> MarketDiscoverySnapshotCoordinator {
+    fn coordinator() -> MarketDiscoverySnapshotCoordinator {
         let plan = super::super::inverse_partition_plan::partition_plan().unwrap();
         let scope = MarketDiscoveryScope::new(
             Exchange::Bybit,
@@ -235,7 +234,6 @@ mod tests {
             [
                 MarketDiscoveryQueryParameter::new("category", "inverse").unwrap(),
                 MarketDiscoveryQueryParameter::new("limit", "1000").unwrap(),
-                MarketDiscoveryQueryParameter::new("status", status).unwrap(),
             ],
         )
         .unwrap();
@@ -296,7 +294,7 @@ mod tests {
 
     #[test]
     fn records_a_validated_page_through_its_snapshot_coordinator() {
-        let mut coordinator = coordinator("Trading");
+        let mut coordinator = coordinator();
         let request = coordinator.prepare_page_request("status:Trading").unwrap();
         let cursor = "first%3DBTCUSDT%26last%3DBTCUSDT";
         let page =
@@ -325,11 +323,11 @@ mod tests {
 
     #[test]
     fn rejects_recording_a_page_through_an_independent_snapshot_coordinator() {
-        let origin = coordinator("Trading");
+        let origin = coordinator();
         let request = origin.prepare_page_request("status:Trading").unwrap();
         let page =
             BybitInverseInstrumentsPage::parse(&response("Trading", "cursor-a"), &request).unwrap();
-        let mut independent = coordinator("Trading");
+        let mut independent = coordinator();
 
         assert!(matches!(
             page.record_in_coordinator(&mut independent),
