@@ -22,7 +22,9 @@ const MAX_QUEUE_CAPACITY: usize = 16;
 ///
 /// At most one request is executing and `queue_capacity` additional requests can
 /// wait. Submissions never wait for queue capacity. Dropping or shutting down the
-/// worker closes submission and drains accepted jobs. Explicit shutdown joins the\n/// thread and must run away from the GPUI/UI thread; implicit drop detaches it so\n/// destroying an application entity never blocks the UI.
+/// worker closes submission and drains accepted jobs. Explicit shutdown joins the
+/// thread and must run away from the GPUI/UI thread; implicit drop detaches it so
+/// destroying an application entity never blocks the UI.
 pub struct BybitRestWorker {
     sender: Option<SyncSender<FetchCommand>>,
     thread: Option<JoinHandle<()>>,
@@ -87,7 +89,11 @@ impl BybitRestWorker {
         }
     }
 
-    /// Stops accepting work, drains accepted requests, and joins the worker thread.\n    ///\n    /// This method blocks until in-flight and queued requests finish (each transport\n    /// request has finite timeouts). Call it from a shutdown/background thread, never\n    /// from the GPUI/UI thread.
+    /// Stops accepting work, drains accepted requests, and joins the worker thread.
+    ///
+    /// This method blocks until in-flight and queued requests finish (each transport
+    /// request has finite timeouts). Call it from a shutdown/background thread, never
+    /// from the GPUI/UI thread.
     pub fn shutdown(&mut self) -> Result<(), BybitRestWorkerShutdownError> {
         self.sender.take();
         if let Some(thread) = self.thread.take() {
