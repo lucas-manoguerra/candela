@@ -1,0 +1,6 @@
+//! Application-owned market-data execution services.
+//!
+//! These services coordinate provider work without moving transport or financial
+//! invariants into the UI layer.
+
+pub mod bybit_worker;

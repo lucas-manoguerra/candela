@@ -7,11 +7,15 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
+async-channel = "2.5.0"
 candela-domain = { path = "../candela-domain" }
+candela-ingestion = { path = "../candela-ingestion" }
+candela-provider-bybit = { path = "../candela-provider-bybit" }
 candela-storage = { path = "../candela-storage" }
 candela-chart = { git = "https://github.com/lucas-manoguerra/candela-chart", rev = "c614cb2caedeacf32595ae22242b02b2a59b3e59" }
 directories = "6.0.0"
 gpui = { package = "gpui-kit", git = "https://github.com/longbridge/gpui-kit", rev = "dc8c190254a760486632b5a8f819ae7d9e360c2d", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
 serde_json.workspace = true
+thiserror.workspace = true
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
