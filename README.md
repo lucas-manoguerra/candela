@@ -87,6 +87,7 @@ cargo run -p candela-app
 - [Persistence architecture](docs/architecture/persistence.md)
 - [Development setup](docs/development/setup.md)
 - [Initial roadmap](docs/roadmap.md)
+- [ADR-0075: Application ownership and canonical market reference-data bootstrap](docs/decisions/0075-market-catalog-ownership-and-reference-data-bootstrap.md)
 - [GPUI dependency evaluation](docs/research/gpui-evaluation.md)
 - [ADR-0032: GPUI 0.3.0 version selection](docs/decisions/0032-gpui-0-3-0-version-selection.md)
 - [Supercharts capability matrix](docs/product/supercharts-capability-matrix.md)

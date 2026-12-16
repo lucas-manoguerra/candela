@@ -20,6 +20,12 @@ The workspace adds crates only when a cohesive responsibility or dependency boun
 
 The application composition root may depend on core capabilities and infrastructure adapters. Domain rules must not depend on GPUI, network clients, persistence implementations, or platform-specific APIs. External integrations should be isolated behind small interfaces owned by the consuming domain. `candela-domain` must not depend on `candela-app`.
 
+## Canonical market reference data and catalog ownership
+
+`candela-domain::instrument::MarketCatalog` is an in-memory consistency boundary, not the source of canonical identity. `candela-app` owns the lifetime of one authoritative runtime catalog. Its curated reference-data input contains stable canonical assets/instruments and exact exchange-scoped asset bindings; provider discovery contributes only listings, listing-status observations, and listing-scoped trading-rule snapshots. Canonical records are project-maintained, versioned, reviewed, and provenance-bearing. Missing or ambiguous identity remains unresolved; tickers and exchange metadata never create canonical IDs or prove cross-exchange equivalence.
+
+The application catalog owner is the sole mutation authority. Consumers use read-only queries or immutable snapshots. Bootstrap is transactional and fails closed before discovery is enabled. Catalog mutation and provider mapping/application are serialized off the GPUI thread; the shell and panels do not own or mutate the catalog. The curated reference artifact is versioned with the application, while runtime listings/status/rules remain in-memory and are rediscovered after restart. Catalog persistence and remote reference-data synchronization are deferred. See [ADR-0075](../decisions/0075-market-catalog-ownership-and-reference-data-bootstrap.md).
+
 ## Initial instrument domain
 
 `candela-domain::instrument` currently defines:
