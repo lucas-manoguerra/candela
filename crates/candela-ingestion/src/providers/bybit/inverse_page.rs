@@ -178,6 +178,10 @@ pub enum BybitInverseInstrumentsPageError {
 
 #[cfg(test)]
 mod tests {
+    use super::super::inverse_discovery::test_support::{
+        catalog as discovery_catalog, instrument as discovery_instrument, observed_at,
+        response as discovery_response, revision,
+    };
     use super::*;
     use crate::{
         MarketDiscoveryCoverage, MarketDiscoveryEffectiveQueryScope,
@@ -445,5 +449,94 @@ mod tests {
             BybitInverseInstrumentsPage::parse(&wrong_category, &request),
             Err(BybitInverseInstrumentsPageError::Response(_))
         ));
+    }
+
+    #[test]
+    fn converts_and_applies_a_complete_inverse_page_before_recording_its_cursor() {
+        let mut coordinator = super::super::inverse_snapshot::snapshot_coordinator().unwrap();
+        let request = coordinator.prepare_page_request("status:Trading").unwrap();
+        let json = discovery_response(
+            &[discovery_instrument(
+                "BTCUSD",
+                "BTC",
+                "InversePerpetual",
+                "Trading",
+                "BTC",
+                None,
+            )],
+            "cursor-next",
+        );
+        let page = BybitInverseInstrumentsPage::parse(&json, &request).unwrap();
+        let mut catalog = discovery_catalog(true, false);
+        let batch = page
+            .to_discovery_batch(&catalog, revision(), observed_at())
+            .unwrap();
+
+        assert_eq!(batch.len(), 1);
+        assert_eq!(
+            coordinator
+                .partition("status:Trading")
+                .unwrap()
+                .expected_cursor(),
+            None
+        );
+
+        let outcome = batch.apply(&mut catalog).unwrap();
+        assert_eq!(outcome.records_processed, 1);
+        assert_eq!(outcome.listings_processed, 1);
+        assert_eq!(outcome.listing_status_registered, 1);
+        assert_eq!(outcome.trading_rules_registered, 1);
+        assert_eq!(catalog.listing_count(), 1);
+
+        page.record_in_coordinator(&mut coordinator).unwrap();
+        assert_eq!(
+            coordinator
+                .partition("status:Trading")
+                .unwrap()
+                .expected_cursor(),
+            Some("cursor-next")
+        );
+    }
+
+    #[test]
+    fn later_mapping_failure_returns_no_partial_batch_and_does_not_advance_cursor() {
+        let coordinator = super::super::inverse_snapshot::snapshot_coordinator().unwrap();
+        let request = coordinator.prepare_page_request("status:Trading").unwrap();
+        let json = discovery_response(
+            &[
+                discovery_instrument("BTCUSD", "BTC", "InversePerpetual", "Trading", "BTC", None),
+                discovery_instrument(
+                    "ETHUSD",
+                    "ETH",
+                    "UnknownContractType",
+                    "Trading",
+                    "ETH",
+                    None,
+                ),
+            ],
+            "cursor-must-not-advance",
+        );
+        let page = BybitInverseInstrumentsPage::parse(&json, &request).unwrap();
+        let catalog = discovery_catalog(true, false);
+        let original_catalog = catalog.clone();
+
+        assert!(matches!(
+            page.to_discovery_batch(&catalog, revision(), observed_at()),
+            Err(BybitInverseInstrumentsPageDiscoveryError::Instrument {
+                instrument_index: 1,
+                source: super::super::inverse_discovery::BybitInverseDiscoveryError::UnsupportedContractKind {
+                    symbol,
+                    ..
+                },
+            }) if symbol == "ETHUSD"
+        ));
+        assert_eq!(catalog, original_catalog);
+        assert_eq!(
+            coordinator
+                .partition("status:Trading")
+                .unwrap()
+                .expected_cursor(),
+            None
+        );
     }
 }

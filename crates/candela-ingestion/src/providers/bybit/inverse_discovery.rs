@@ -208,3 +208,295 @@ fn build_trading_rules(
         contract.status(),
     )?))
 }
+
+// Test fixtures are shared with the validated-page tests to keep provider
+// metadata and canonical identity declarations consistent.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use candela_domain::{
+        instrument::{
+            Asset, AssetId, CanonicalContractSize, CanonicalDerivativeTerms, CanonicalInstrument,
+            ExchangeAssetReference, InstrumentId, MarketCatalog,
+        },
+        market::{AssetCode, ContractKind, Exchange, MarginModel},
+        market_data::{MarketTimestamp, Volume},
+    };
+
+    pub(crate) const DELIVERY_TIME_MILLIS: &str = "1800000000000";
+
+    pub(crate) fn catalog(include_perpetual: bool, include_dated_future: bool) -> MarketCatalog {
+        let mut catalog = MarketCatalog::new();
+        for (id, code, name) in [
+            ("asset:bitcoin", "BTC", "Bitcoin"),
+            ("asset:usd", "USD", "US Dollar"),
+            ("asset:ethereum", "ETH", "Ethereum"),
+        ] {
+            catalog
+                .register_asset(
+                    Asset::new(
+                        AssetId::new(id).unwrap(),
+                        AssetCode::new(code).unwrap(),
+                        name,
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+            catalog
+                .bind_asset_reference(
+                    ExchangeAssetReference::new(Exchange::Bybit, code).unwrap(),
+                    AssetId::new(id).unwrap(),
+                )
+                .unwrap();
+        }
+
+        let bitcoin = AssetId::new("asset:bitcoin").unwrap();
+        let usd = AssetId::new("asset:usd").unwrap();
+
+        if include_perpetual {
+            let terms = CanonicalDerivativeTerms::new(
+                ContractKind::Perpetual,
+                MarginModel::Inverse,
+                bitcoin.clone(),
+                bitcoin.clone(),
+                CanonicalContractSize::new("1".parse::<Volume>().unwrap(), usd.clone()).unwrap(),
+            );
+            catalog
+                .register_instrument(CanonicalInstrument::new_derivative(
+                    InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap(),
+                    bitcoin.clone(),
+                    usd.clone(),
+                    terms,
+                ))
+                .unwrap();
+        }
+
+        if include_dated_future {
+            let expiry = MarketTimestamp::from_unix_nanoseconds(
+                DELIVERY_TIME_MILLIS.parse::<i128>().unwrap() * 1_000_000,
+            )
+            .unwrap();
+            let terms = CanonicalDerivativeTerms::new(
+                ContractKind::DatedFuture { expiry },
+                MarginModel::Inverse,
+                bitcoin.clone(),
+                bitcoin,
+                CanonicalContractSize::new("1".parse::<Volume>().unwrap(), usd.clone()).unwrap(),
+            );
+            catalog
+                .register_instrument(CanonicalInstrument::new_derivative(
+                    InstrumentId::new("instrument:btc-usd-inverse-future").unwrap(),
+                    AssetId::new("asset:bitcoin").unwrap(),
+                    usd,
+                    terms,
+                ))
+                .unwrap();
+        }
+
+        catalog
+    }
+
+    pub(crate) fn instrument(
+        symbol: &str,
+        base: &str,
+        contract_type: &str,
+        status: &str,
+        settlement: &str,
+        delivery_time: Option<&str>,
+    ) -> String {
+        let delivery = delivery_time
+            .map(|value| format!(r#","deliveryTime":"{value}""#))
+            .unwrap_or_default();
+        format!(
+            r#"{{"symbol":"{symbol}","baseCoin":"{base}","quoteCoin":"USD","settleCoin":"{settlement}","contractType":"{contract_type}","status":"{status}"{delivery},"priceFilter":{{"tickSize":"0.5"}},"lotSizeFilter":{{"minOrderQty":"1","qtyStep":"1"}}}}"#
+        )
+    }
+
+    pub(crate) fn response(instruments: &[String], cursor: &str) -> String {
+        format!(
+            r#"{{"retCode":0,"retMsg":"OK","result":{{"category":"inverse","nextPageCursor":"{cursor}","list":[{}]}}}}"#,
+            instruments.join(",")
+        )
+    }
+
+    pub(crate) fn revision() -> candela_domain::instrument::RulesRevision {
+        candela_domain::instrument::RulesRevision::new(1).unwrap()
+    }
+
+    pub(crate) fn observed_at() -> MarketTimestamp {
+        "2026-12-16T00:00:00Z".parse().unwrap()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use candela_domain::{
+        instrument::{InstrumentId, InstrumentKind},
+        market::{ContractKind, MarginModel, MarketProduct},
+    };
+
+    use super::test_support::{catalog, instrument, observed_at, revision};
+
+    #[test]
+    fn maps_inverse_perpetual_with_underlying_margin_and_usd_contract_denomination() {
+        let mut catalog = catalog(true, false);
+        let parsed =
+            super::super::inverse::BybitInverseInstruments::parse(&test_support::response(
+                &[instrument(
+                    "BTCUSD",
+                    "BTC",
+                    "InversePerpetual",
+                    "Trading",
+                    "BTC",
+                    None,
+                )],
+                "",
+            ))
+            .unwrap();
+        let discovered = to_discovered_instrument(
+            &parsed.instruments()[0],
+            &catalog,
+            revision(),
+            observed_at(),
+        )
+        .unwrap();
+
+        let outcome = crate::MarketDiscoveryBatch::new(vec![discovered])
+            .apply(&mut catalog)
+            .unwrap();
+
+        assert_eq!(outcome.records_processed, 1);
+        assert_eq!(outcome.listings_processed, 1);
+        assert_eq!(outcome.listing_status_registered, 1);
+        assert_eq!(outcome.trading_rules_registered, 1);
+        assert_eq!(catalog.listing_count(), 1);
+        assert_eq!(catalog.trading_rules_snapshot_count(), 1);
+
+        let instrument_id = InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap();
+        let canonical = catalog.instrument(&instrument_id).unwrap();
+        assert_eq!(canonical.kind(), InstrumentKind::Derivative);
+        let terms = canonical.derivative_terms().unwrap();
+        assert_eq!(terms.margin_model(), MarginModel::Inverse);
+        assert_eq!(terms.margin_asset().as_str(), "asset:bitcoin");
+        assert_eq!(terms.settlement_asset().as_str(), "asset:bitcoin");
+        assert_eq!(terms.contract_size().amount().to_string(), "1");
+        assert_eq!(terms.contract_size().asset().as_str(), "asset:usd");
+
+        let listing = catalog.listings().next().unwrap();
+        assert_eq!(listing.symbol().as_str(), "BTCUSD");
+        assert!(matches!(
+            listing.product(),
+            MarketProduct::Derivative(market)
+                if market.margin_model() == MarginModel::Inverse
+        ));
+    }
+
+    #[test]
+    fn maps_inverse_dated_future_using_exact_delivery_time_identity() {
+        let mut catalog = catalog(false, true);
+        let parsed =
+            super::super::inverse::BybitInverseInstruments::parse(&test_support::response(
+                &[instrument(
+                    "BTCUSD",
+                    "BTC",
+                    "InverseFutures",
+                    "Trading",
+                    "BTC",
+                    Some(test_support::DELIVERY_TIME_MILLIS),
+                )],
+                "",
+            ))
+            .unwrap();
+
+        let discovered = to_discovered_instrument(
+            &parsed.instruments()[0],
+            &catalog,
+            revision(),
+            observed_at(),
+        )
+        .unwrap();
+        crate::MarketDiscoveryBatch::new(vec![discovered])
+            .apply(&mut catalog)
+            .unwrap();
+
+        let instrument_id = InstrumentId::new("instrument:btc-usd-inverse-future").unwrap();
+        let terms = catalog
+            .instrument(&instrument_id)
+            .unwrap()
+            .derivative_terms()
+            .unwrap();
+        assert_eq!(terms.margin_model(), MarginModel::Inverse);
+        assert_eq!(
+            terms.contract_kind(),
+            &ContractKind::DatedFuture {
+                expiry: test_support::DELIVERY_TIME_MILLIS
+                    .parse::<i128>()
+                    .map(|millis| millis * 1_000_000)
+                    .map(|nanos| {
+                        candela_domain::market_data::MarketTimestamp::from_unix_nanoseconds(nanos)
+                            .unwrap()
+                    })
+                    .unwrap()
+            }
+        );
+        assert_eq!(catalog.listing_count(), 1);
+    }
+
+    #[test]
+    fn rejects_inverse_contract_whose_settlement_is_not_the_underlying_asset() {
+        let catalog = catalog(true, false);
+        let parsed =
+            super::super::inverse::BybitInverseInstruments::parse(&test_support::response(
+                &[instrument(
+                    "BTCUSD",
+                    "BTC",
+                    "InversePerpetual",
+                    "Trading",
+                    "USD",
+                    None,
+                )],
+                "",
+            ))
+            .unwrap();
+
+        assert!(matches!(
+            to_discovered_instrument(
+                &parsed.instruments()[0],
+                &catalog,
+                revision(),
+                observed_at(),
+            ),
+            Err(BybitInverseDiscoveryError::BaseSettlementMismatch { symbol })
+                if symbol == "BTCUSD"
+        ));
+    }
+
+    #[test]
+    fn rejects_inverse_contract_without_a_registered_canonical_derivative_identity() {
+        let catalog = catalog(false, false);
+        let parsed =
+            super::super::inverse::BybitInverseInstruments::parse(&test_support::response(
+                &[instrument(
+                    "BTCUSD",
+                    "BTC",
+                    "InversePerpetual",
+                    "Trading",
+                    "BTC",
+                    None,
+                )],
+                "",
+            ))
+            .unwrap();
+
+        assert!(matches!(
+            to_discovered_instrument(
+                &parsed.instruments()[0],
+                &catalog,
+                revision(),
+                observed_at(),
+            ),
+            Err(BybitInverseDiscoveryError::CanonicalDerivativeNotRegistered { symbol })
+                if symbol == "BTCUSD"
+        ));
+    }
+}
