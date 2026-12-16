@@ -4,6 +4,7 @@ members = [
     "crates/candela-app",
     "crates/candela-domain",
     "crates/candela-ingestion",
+    "crates/candela-provider-bybit",
     "crates/candela-storage",
 ]
 

@@ -1,0 +1,16 @@
+[package]
+name = "candela-provider-bybit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Bybit public REST transport adapters for Candela"
+
+[dependencies]
+candela-ingestion = { path = "../candela-ingestion" }
+thiserror.workspace = true
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "aws-lc-rs"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+
+[dev-dependencies]
+candela-domain = { path = "../candela-domain" }
