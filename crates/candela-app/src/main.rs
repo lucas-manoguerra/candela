@@ -7,7 +7,7 @@ mod workspace;
 
 use anyhow::Result;
 use gpui::{App, AppContext, TaskExt};
-use tracing::info;
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
@@ -19,6 +19,26 @@ fn main() -> Result<()> {
     );
 
     let persistence = workspace::WorkspacePersistence::open();
+    let market_catalog_runtime = match market_data::catalog_runtime::start_embedded_market_catalog()
+    {
+        Ok(runtime) => {
+            info!(
+                readiness = ?runtime.initial_readiness(),
+                "Canonical market catalog runtime started"
+            );
+            Some(runtime)
+        }
+        Err(error) => {
+            error!(
+                %error,
+                "Canonical market reference data bootstrap failed; market discovery remains disabled"
+            );
+            None
+        }
+    };
+    // Keep the owner alive for the full desktop application lifetime. Its worker
+    // is independent of GPUI and all catalog commands use its bounded queue.
+    let _market_catalog_runtime = market_catalog_runtime;
 
     gpui::application()
         .with_assets(gpui::assets::Assets)
