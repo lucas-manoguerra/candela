@@ -2,7 +2,7 @@
 
 The desktop application bundles its reviewed canonical reference-data input at `crates/candela-app/reference-data/manifest.v1.json`. The file is JSON, UTF-8 without a byte-order mark, and declares `schema_version: 1`. Unknown fields and schema versions are rejected; all record IDs are explicit opaque identities.
 
-The initial bundled manifest is intentionally empty. The repository currently has no curated, reviewable evidence sufficient to publish canonical cross-exchange asset identities. An empty manifest is valid, but it does not enable provider discovery: the application must keep discovery unavailable until required canonical assets, bindings, and instruments are curated.
+The bundled manifest contains the initial reviewed Bybit Inverse market-reference set: Bitcoin, Ether, and US Dollar assets; exact Bybit market-metadata bindings for BTC, ETH, and USD; and the BTCUSD and ETHUSD inverse perpetual identities. These records enable the corresponding Bybit Inverse discovery mappings. The manifest deliberately does not define wallet, deposit, withdrawal, chain, or account-collateral identities. An empty manifest remains valid for deployments that have not curated provider references.
 
 ## Top-level structure
 
@@ -28,7 +28,7 @@ Each asset contains:
 
 ## Exchange asset bindings
 
-Each binding contains exact `exchange`, opaque provider-native `reference`, canonical `asset_id`, and its own provenance. Supported exchange identifiers are `binance`, `okx`, `bingx`, `lbank`, `bitunix`, and `bybit`. References must include provider context needed to disambiguate the native asset (for example, a network); they are never matched by ticker or display name.
+Each binding contains exact `exchange`, opaque provider-native `reference`, canonical `asset_id`, and its own provenance. Supported exchange identifiers are `binance`, `okx`, `bingx`, `lbank`, `bitunix`, and `bybit`. A reference must be scoped to the source namespace whose semantics the consumer actually uses; it may be a market-instrument metadata code when the provider endpoint defines that scope, but must not imply wallet, deposit, withdrawal, or network identity. Include a network discriminator when the source exposes one and the binding represents a network-specific asset. References are never matched by ticker or display name.
 
 ## Canonical instruments
 

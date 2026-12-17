@@ -1,14 +1,14 @@
 # Canonical asset reference curation — initial evidence review
 
-- **Status:** Preliminary research; no manifest records approved for publication.
+- **Status:** Initial Bybit Inverse market-only reference set published in manifest v1.
 - **Reviewed:** 2026-12-17.
-- **Scope:** First bounded candidate set for the existing Bybit Inverse discovery adapter.
+- **Scope:** Initial published market-only reference set for the existing Bybit Inverse discovery adapter.
 - **Related decisions:** ADR-0028, ADR-0034, ADR-0058, ADR-0075, ADR-0076 (Accepted).
-- **Manifest:** `crates/candela-app/reference-data/manifest.v1.json` remains intentionally empty.
+- **Manifest:** `crates/candela-app/reference-data/manifest.v1.json` contains three assets, three Bybit market-code bindings, and two inverse perpetual instruments.
 
 ## Purpose and publication rule
 
-This review evaluates whether a small initial set of canonical asset identities and Bybit references can be supported by primary evidence. It does not publish IDs, bindings, or instruments. The current domain model deliberately separates canonical identity from provider codes, and the manifest is a reviewed source of truth rather than a cache of exchange metadata.
+This review records the evidence and scope for the initial published set of canonical asset identities and Bybit market references. The manifest publishes explicit IDs, bindings, and instrument identities as reviewed source data; it is not a cache of exchange metadata. The current domain model deliberately separates canonical identity from provider codes.
 
 A candidate is publishable only when the evidence identifies the represented asset, the exact provider reference consumed by the adapter, and the scope in which that reference has the claimed meaning. A provider instrument response proves the provider's own product metadata; it does not independently prove cross-provider asset equivalence. Matching tickers are never sufficient.
 
@@ -24,9 +24,9 @@ A candidate is publishable only when the evidence identifies the represented ass
 
 | Candidate | Primary identity evidence | Bybit evidence | Preliminary disposition |
 |---|---|---|---|
-| Native Bitcoin (BTC) | Bitcoin.org describes Bitcoin as a decentralized peer-to-peer payment network and identifies BTC as the common unit of the Bitcoin currency. | Bybit's Inverse FAQ identifies BTC as the underlying for BTCUSD and states that margin, fees, and P&L settle in BTC. The V5 instrument endpoint exposes the base and settlement coin fields. | Strong candidate for the **Bybit Inverse market-code namespace**. Not yet approved as a general Bybit wallet/deposit binding until the current coin/chain response is reviewed. |
-| Native Ether (ETH) | Ethereum.org identifies ether (ETH) as Ethereum's native cryptocurrency and distinguishes native ETH from wrapped ETH representations. | Bybit's Inverse FAQ identifies ETH inverse products and states that the underlying asset is used for margin and settlement. The V5 instrument endpoint exposes the base and settlement coin fields. | Strong candidate for the **Bybit Inverse market-code namespace**. Not yet approved as a general Bybit wallet/deposit binding until the current coin/chain response is reviewed. |
-| United States dollar (USD) | ISO 4217 defines internationally recognized currency codes and explicitly identifies USD as the US dollar code. | Bybit's Inverse FAQ uses XXXUSD naming for inverse contracts; the V5 instrument schema exposes `quoteCoin`. Existing adapter tests and implementation resolve `USD` through the Bybit exchange-scoped reference path. | Candidate as the inverse contract's **quote/contract-denomination asset**, not as a crypto token or transferable Bybit coin. Confirm live instrument metadata before publication. |
+| Native Bitcoin (BTC) | Bitcoin.org describes Bitcoin as a decentralized peer-to-peer payment network and identifies BTC as the common unit of the Bitcoin currency. | Bybit's Inverse FAQ identifies BTC as the underlying for BTCUSD and states that margin, fees, and P&L settle in BTC. The V5 instrument endpoint exposes the base and settlement coin fields. | Approved for the **Bybit Inverse market-code namespace**. Not yet approved as a general Bybit wallet/deposit binding until the current coin/chain response is reviewed. |
+| Native Ether (ETH) | Ethereum.org identifies ether (ETH) as Ethereum's native cryptocurrency and distinguishes native ETH from wrapped ETH representations. | Bybit's Inverse FAQ identifies ETH inverse products and states that the underlying asset is used for margin and settlement. The V5 instrument endpoint exposes the base and settlement coin fields. | Approved for the **Bybit Inverse market-code namespace**. Not yet approved as a general Bybit wallet/deposit binding until the current coin/chain response is reviewed. |
+| United States dollar (USD) | ISO 4217 defines internationally recognized currency codes and explicitly identifies USD as the US dollar code. | Bybit's Inverse FAQ uses XXXUSD naming for inverse contracts; the V5 instrument schema exposes `quoteCoin`. Existing adapter tests and implementation resolve `USD` through the Bybit exchange-scoped reference path. | Approved as the inverse contract's **quote/contract-denomination asset**, not as a crypto token or transferable Bybit coin. The pre-publication live observation confirmed this role for both instruments. |
 | Tether USD (USDT) | Not assessed in this bounded inverse-market review. | USDT is not the quote denomination in the Bybit Inverse contract model covered by ADR-0058. | Excluded from this initial candidate set. Do not equate USDT with USD. A future review must evaluate issuer evidence and each relevant network/contract representation independently. |
 | Wrapped/bridged BTC or ETH representations | Ethereum.org explicitly distinguishes wrapped ETH from native ETH; equivalent distinctions apply to other wrapped/bridged representations and require contract-level evidence. | Bybit's asset API exposes chain metadata and contract-address fields, but this review has not verified live records for every relevant chain. | Excluded. Never bind a wrapped or bridged representation to the native asset solely because its ticker or redemption claim matches. |
 
@@ -52,7 +52,7 @@ The current domain model deliberately describes an **economic asset unit**, not 
 
 Consequently, the lack of an authenticated Get Coin Info response does **not** by itself block a market-namespace binding. Get Coin Info's `coin` and per-chain `chain`/`chainType`/`contractAddress` records belong to a different wallet/asset-transfer evidence scope. They would be required before making any claim about deposit/withdrawal representations or binding a particular network token. No such wallet/network binding is proposed here.
 
-The current source evidence supports the following **market-namespace candidates**, subject to a fresh read-only instruments-info check immediately before manifest publication:
+The source evidence and the pre-publication read-only instruments-info check support the following published **market-namespace bindings**:
 
 | Exact Bybit market reference | Proposed economic unit | Supported role in the reviewed inverse instruments | Scope decision |
 |---|---|---|---|
@@ -64,7 +64,7 @@ The exact provider codes are supported by the point-in-time Bybit responses belo
 
 ## Current Bybit Inverse market observation
 
-A fresh read-only query of the public V5 endpoint was performed on 2026-12-17. The request used `GET https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000`. The local UTC observation timestamp, captured immediately before issuing the request, was `2026-12-17T04:26:11.5978286Z`. This is the observation time, not a timestamp supplied by Bybit. The response returned `retCode: 0`, `retMsg: OK`, and `result.category: inverse`.
+A fresh read-only query of the public V5 endpoint was performed on 2026-12-17. The request used `GET https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000`. The local UTC observation timestamp, captured immediately before issuing the request, was `2026-12-17T12:32:52.788Z`. This is the observation time, not a timestamp supplied by Bybit. The response returned `retCode: 0`, `retMsg: OK`, and `result.category: inverse`.
 
 | Symbol | `contractType` | `status` | `baseCoin` | `quoteCoin` | `settleCoin` |
 |---|---|---|---|---|---|
@@ -84,7 +84,9 @@ The current public instrument response identifies both observed products as `Inv
 | BTCUSD | Inverse perpetual | 1 contract = 1 USD | BTC | Underlying-denominated inverse model; UTA may use other eligible collateral for initial margin. |
 | ETHUSD | Inverse perpetual | 1 contract = 1 USD | ETH | Underlying-denominated inverse model; UTA may use other eligible collateral for initial margin. |
 
-This supports a candidate manifest `contract_size` of exact amount `1` denominated by the canonical USD asset, and both the contract reference margin asset and settlement asset equal to the canonical underlying for these products. ADR-0076 is now **Accepted**: `margin_asset_id` represents the provider-defined contract reference margin denomination, not the complete set of assets an account may pledge. Bybit's UTA Cross/Portfolio collateral flexibility is account-level policy and does not change the BTC/ETH product-level margin, fee, or P&L settlement denomination. The accepted decision therefore resolves the terminology blocker; it does not approve any canonical IDs or manifest records.
+This supports the published manifest `contract_size` of exact amount `1` denominated by the canonical USD asset, with both contract reference margin asset and settlement asset equal to the canonical underlying for each product. ADR-0076 is **Accepted**: `margin_asset_id` represents the provider-defined contract reference margin denomination, not the complete set of assets an account may pledge. Bybit's UTA Cross/Portfolio collateral flexibility is account-level policy and does not change the BTC/ETH product-level margin, fee, or P&L settlement denomination.
+
+The published canonical IDs are `instrument:btc-usd-1usd-inverse-perpetual` and `instrument:eth-usd-1usd-inverse-perpetual`. The explicit face-value component is intentional: the existing Binance COIN-M BTCUSD test catalog in `crates/candela-ingestion/tests/binance_coinm_discovery.rs` models a 100 USD contract, while Bybit's inverse contract is 1 USD. A shared symbol and payoff model do not make contracts with different face values the same canonical instrument.
 
 ## Evidence register
 
@@ -99,18 +101,18 @@ This supports a candidate manifest `contract_size` of exact amount `1` denominat
 | [Bybit — Introduction to Inverse Perpetual and Expiry Contracts](https://www.bybit.com/en/help-center/article/Introduction-to-Inverse-Contract) | Inverse contract value is USD-denominated and settled in the underlying; product-level contract semantics. | Does not establish current listings or the current live coin-code set. |
 | [Bybit — Order Cost (Perpetual and Expiry Contracts)](https://www.bybit.com/en/help-center/article/Order-Cost-USDT-Contract) | Inverse quantity is denominated in USD; 1 contract equals 1 USD; inverse settlement/fees use the respective coin, with UTA collateral behavior explicitly distinguished. | Does not provide canonical asset IDs or prove the provider reference bindings; account collateral policy is not identical to the static derivative margin denomination. |
 
-## Publication blockers and required follow-up
+## Scope boundaries and future follow-up
 
-1. The fresh 2026-12-17 observation reconfirms `BTCUSD` and `ETHUSD` as Trading `InversePerpetual` instruments with exact `baseCoin`, `quoteCoin`, and `settleCoin` values. Revalidate again immediately before manifest publication and verify the adapter-normalized representation against the captured fields.
+1. The 2026-12-17 pre-publication observation reconfirmed `BTCUSD` and `ETHUSD` as Trading `InversePerpetual` instruments with exact `baseCoin`, `quoteCoin`, and `settleCoin` values. The embedded-manifest test verifies that these values resolve through explicit Bybit bindings to the published canonical identities.
 2. No Get Coin Info response is required for the narrowly scoped market-instrument bindings described above. If Candela later models Bybit deposits, withdrawals, or wallet balances, review current authenticated coin/chain records (`coin`, `chain`, `chainType`, `contractAddress`) and design that wallet reference scope separately before publishing any such binding.
-3. The live instrument response confirms `quoteCoin: USD` for both contracts. The canonical fiat identity still requires an explicit, reviewed ISO 4217-backed asset record; never infer USD from a symbol suffix or equate it with USDT, USDC, or a tokenized dollar.
+3. The live instrument response confirms `quoteCoin: USD` for both contracts, and the published `asset:usd` record is backed by ISO 4217. Never infer USD from a symbol suffix or equate it with USDT, USDC, or a tokenized dollar.
 4. For the current adapter, the exact Bybit market coin code is sufficient as an exchange-scoped market reference because the source endpoint and consumer are both in the instrument metadata namespace. Do not append a guessed network or imply wallet semantics. A future wallet/network integration must define an explicit disambiguating reference contract before adding bindings.
-5. Assign and approve opaque stable IDs only after the asset identity and market-only scope are reviewed. Record a rationale, RFC 3339 review timestamp, and direct source URLs on each asset and binding record.
-6. ADR-0076 is Accepted. Product-level terms for BTCUSD/ETHUSD are now supported by the live instrument observation plus Bybit's official inverse margin and order-cost documentation. Remaining publication gates are canonical asset ID selection, per-record provenance, manifest validation, and independent review. Do not encode account collateral policy in canonical identity.
+5. Opaque stable IDs have been assigned to the reviewed economic units and instrument identities. Every asset, binding, and instrument record carries a rationale, RFC 3339 review timestamp, and direct source URLs.
+6. ADR-0076 is Accepted. Product-level terms for BTCUSD/ETHUSD are supported by the live instrument observation plus Bybit's official inverse margin and order-cost documentation. The initial records have passed manifest loading and canonical identity assertions. Keep account collateral policy outside canonical identity; future wallet/network references require a separate evidence and design review.
 
 ## Recommendation
 
-Do **not** modify the manifest in this research issue. BTC, ETH, and USD remain supported candidates for a narrowly scoped Bybit Inverse **market-instrument reference set** (`Bybit:BTC`, `Bybit:ETH`, `Bybit:USD`), and the 2026-12-17 live observation reconfirms the exact codes consumed by the adapter. The absence of authenticated coin/chain records blocks wallet/deposit/withdrawal bindings, not these market-only candidates. ADR-0076 is Accepted, so the product-level margin/settlement distinction is resolved. Before publication, approve stable canonical IDs, record provenance for each asset and exchange binding, revalidate the live instruments, and validate the complete manifest in a separate PR. USDT and wrapped/bridged assets remain outside this candidate set. Keep the embedded manifest empty; publication belongs in a separately reviewed manifest change.
+The initial manifest publication is intentionally limited to the Bybit Inverse **market-instrument reference set**: `Bybit:BTC`, `Bybit:ETH`, and `Bybit:USD`, with canonical BTCUSD and ETHUSD inverse perpetual identities. The 2026-12-17 pre-publication live observation reconfirmed the exact codes consumed by the adapter, and every published record carries explicit provenance. The absence of authenticated coin/chain records continues to prohibit wallet/deposit/withdrawal bindings; it does not invalidate these market-only references. ADR-0076 is Accepted, so the product-level margin/settlement distinction is resolved. USDT, USDC, wrapped/bridged assets, wallet/network references, and account collateral policy remain outside this initial publication.
 
 ## References
 
