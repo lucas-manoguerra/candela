@@ -26,7 +26,7 @@ Add a provider-specific adapter that:
 
 ## Consequences
 
-Binance USD-M perpetual and dated contracts can be associated with canonical identities without ticker fallback or generated IDs. The quote/margin identity check prevents a linear contract from being represented with contradictory payoff and collateral denominations. The exact expiry is part of canonical identity. Unsupported delivery-phase and unknown contract types fail closed. Incomplete filters do not prevent listing discovery but do prevent a generic rules snapshot.
+Binance USD-M perpetual and dated contracts can be associated with canonical identities without ticker fallback or generated IDs. The quote/margin identity check is a product-specific acceptance rule for this Binance USD-M adapter. It prevents a supported listing from being registered when its provider-defined reference margin asset contradicts the adapter's documented USD-M product expectation; it does not establish a universal invariant for linear contracts or account collateral. The exact expiry is part of canonical identity. Unsupported delivery-phase and unknown contract types fail closed. Incomplete filters do not prevent listing discovery but do prevent a generic rules snapshot.
 
 ## References
 

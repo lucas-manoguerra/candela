@@ -79,7 +79,7 @@ impl DerivativeMarket {
         &self.contract_kind
     }
 
-    /// Returns the margin and payoff denomination model.
+    /// Returns the contract's payoff denomination model.
     pub const fn margin_model(&self) -> MarginModel {
         self.margin_model
     }
