@@ -21,6 +21,7 @@ use super::{
     crosshair_price_marker, crosshair_time_marker, demo_market_series, gpui_renderer,
     market_series::project_market_bar_series,
     price_scale::ChartPriceScaleState,
+    rsi_pane,
     viewport::{ChartViewportState, PlotBounds},
 };
 
@@ -282,30 +283,41 @@ fn build_demo_scene_with_text_measure(
     let domain = projected.shared_time_domain();
     let index_map = projected.index_map();
 
-    let Ok(pane_spec) = PaneSpec::new(PaneId::new(1), 1.0, 0.0) else {
+    let Ok(price_pane_spec) = PaneSpec::new(PaneId::new(1), 3.0, 84.0) else {
         return scene;
     };
-    let Ok(layout_options) = LayoutOptions::new(48.0, 24.0, 0.0) else {
+    let Ok(rsi_pane_spec) = PaneSpec::new(PaneId::new(2), 1.0, 48.0) else {
         return scene;
     };
-    let Ok(layout) = ChartLayout::compute(width, height, &[pane_spec], layout_options) else {
+    let Ok(layout_options) = LayoutOptions::new(48.0, 24.0, 6.0) else {
         return scene;
     };
-    let Some(pane) = layout.panes().first() else {
+    let Ok(layout) = ChartLayout::compute(
+        width,
+        height,
+        &[price_pane_spec, rsi_pane_spec],
+        layout_options,
+    ) else {
+        return scene;
+    };
+    let Some(price_pane) = layout.panes().first() else {
+        return scene;
+    };
+    let Some(rsi_pane) = layout.panes().get(1) else {
         return scene;
     };
     let Some(last_index) = domain.last_index() else {
         return scene;
     };
 
-    let plot = pane.plot();
+    let plot = price_pane.plot();
     let plot_bounds = PlotBounds {
         x: origin_x + plot.x(),
         y: origin_y + plot.y(),
         width: plot.width(),
         height: plot.height(),
     };
-    let axis = pane.price_axis();
+    let axis = price_pane.price_axis();
     let axis_bounds = PlotBounds {
         x: origin_x + axis.x(),
         y: origin_y + axis.y(),
@@ -328,6 +340,13 @@ fn build_demo_scene_with_text_measure(
         return scene;
     };
     state.crosshair.update_geometry(plot_bounds, domain);
+    let rsi_plot_bounds = PlotBounds {
+        x: origin_x + rsi_pane.plot().x(),
+        y: origin_y + rsi_pane.plot().y(),
+        width: rsi_pane.plot().width(),
+        height: rsi_pane.plot().height(),
+    };
+    state.crosshair.update_secondary_geometry(rsi_plot_bounds);
 
     let Ok(bullish_wick) = Stroke::new(Color::rgba(34, 197, 94, 255), 1.0) else {
         return scene;
@@ -342,7 +361,7 @@ fn build_demo_scene_with_text_measure(
     };
     if CandlestickSceneBuilder::append(
         &mut scene,
-        pane,
+        price_pane,
         series,
         index_map,
         horizontal,
@@ -355,14 +374,38 @@ fn build_demo_scene_with_text_measure(
     {
         return RenderScene::new();
     }
+
+    let crosshair_index = state
+        .crosshair
+        .location()
+        .map(|location| location.horizontal().logical_index());
+    if let Err(error) = rsi_pane::append(
+        &mut scene,
+        rsi_pane,
+        &projected,
+        horizontal,
+        crosshair_index,
+    ) {
+        tracing::warn!(%error, "failed to compose the RSI indicator pane");
+        return RenderScene::new();
+    }
     state
         .crosshair
-        .append_scene(&mut scene, pane, &viewport, &value_scale);
+        .append_scene(&mut scene, price_pane, &viewport, &value_scale);
     if let Some(location) = state.crosshair.location() {
-        crosshair_price_marker::append(&mut scene, pane, location, &value_scale, &mut measure_text);
+        if let Some(price) = state.crosshair.price_location() {
+            let price_location =
+                candela_chart::interaction::CrosshairLocation::new(location.horizontal(), price);
+            crosshair_price_marker::append(
+                &mut scene,
+                price_pane,
+                price_location,
+                &value_scale,
+                &mut measure_text,
+            );
+        }
         crosshair_time_marker::append(&mut scene, &layout, location, &viewport, &mut measure_text);
     }
-
     scene
 }
 
@@ -549,5 +592,80 @@ mod demo_scene_tests {
         assert!(build_scene(160.0, 400.0).commands().is_empty());
         assert!(build_scene(f64::NAN, 400.0).commands().is_empty());
         assert!(build_scene(400.0, f64::INFINITY).commands().is_empty());
+    }
+
+    #[test]
+    fn rsi_pane_renders_identity_and_threshold_guides() {
+        let scene = build_scene(720.0, 420.0);
+        let labels = scene
+            .commands()
+            .iter()
+            .filter_map(|command| match command.primitive() {
+                candela_chart::render::Primitive::Text { content, .. } => Some(content.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert!(labels.contains(&"RSI 14"));
+        assert!(labels.contains(&"30"));
+        assert!(labels.contains(&"70"));
+    }
+
+    #[test]
+    fn short_demo_history_keeps_rsi_in_warmup_without_fabricated_line() {
+        let scene = build_scene(720.0, 420.0);
+
+        assert!(scene.commands().iter().all(|command| {
+            !matches!(
+                command.primitive(),
+                candela_chart::render::Primitive::Polyline { .. }
+            )
+        }));
+    }
+
+    #[test]
+    fn lower_rsi_pane_does_not_capture_price_scale_gestures() {
+        let source = demo_market_series::build_demo_market_series().unwrap();
+        let market = project_market_bar_series(&source).unwrap();
+        let last_index = market.shared_time_domain().last_index().unwrap();
+        let price_spec = PaneSpec::new(PaneId::new(1), 3.0, 84.0).unwrap();
+        let rsi_spec = PaneSpec::new(PaneId::new(2), 1.0, 48.0).unwrap();
+        let options = LayoutOptions::new(48.0, 24.0, 6.0).unwrap();
+        let layout = ChartLayout::compute(720.0, 420.0, &[price_spec, rsi_spec], options).unwrap();
+        let price_pane = &layout.panes()[0];
+        let rsi_pane = &layout.panes()[1];
+        let price_plot = price_pane.plot();
+        let price_axis = price_pane.price_axis();
+        let plot_bounds = PlotBounds {
+            x: price_plot.x(),
+            y: price_plot.y(),
+            width: price_plot.width(),
+            height: price_plot.height(),
+        };
+        let axis_bounds = PlotBounds {
+            x: price_axis.x(),
+            y: price_axis.y(),
+            width: price_axis.width(),
+            height: price_axis.height(),
+        };
+        let mut viewport = ChartViewportState::default();
+        assert!(viewport.update_plot(plot_bounds, last_index));
+        let mut price_scale = ChartPriceScaleState::default();
+        assert!(price_scale.update_geometry(plot_bounds, axis_bounds, &mut viewport));
+        let initial_scale = price_scale.scale();
+
+        let rsi_plot = rsi_pane.plot();
+        let rsi_axis = rsi_pane.price_axis();
+        assert!(!price_scale.begin_drag(rsi_plot.x() + 8.0, rsi_plot.y() + 8.0));
+        assert!(!price_scale.begin_drag(rsi_axis.x() + 8.0, rsi_axis.y() + 8.0));
+        assert!(!price_scale.scroll(
+            rsi_plot.x() + 8.0,
+            rsi_plot.y() + 8.0,
+            0.0,
+            12.0,
+            true,
+            &mut viewport,
+        ));
+        assert_eq!(price_scale.scale(), initial_scale);
     }
 }
