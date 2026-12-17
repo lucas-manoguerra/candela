@@ -66,7 +66,7 @@ fn perpetual_catalog(register_contract: bool, bind_quote: bool) -> MarketCatalog
         );
         catalog
             .register_instrument(CanonicalInstrument::new_derivative(
-                InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap(),
+                InstrumentId::new("instrument:btc-usd-1usd-inverse-perpetual").unwrap(),
                 btc.id().clone(),
                 usd.id().clone(),
                 terms,
@@ -106,7 +106,7 @@ fn maps_inverse_perpetual_with_usd_contracts_and_underlying_settlement() {
     assert_eq!(outcome.trading_rules_registered, 1);
     assert_eq!(outcome.listing_status_registered, 1);
 
-    let id = InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap();
+    let id = InstrumentId::new("instrument:btc-usd-1usd-inverse-perpetual").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
     let status = catalog.current_listing_status(listing).unwrap();
     assert_eq!(status.status(), TradingStatus::Trading);
@@ -226,7 +226,7 @@ fn incomplete_filters_allow_listing_without_generic_rules_snapshot() {
         .unwrap();
     assert_eq!(outcome.trading_rules_registered, 0);
     assert_eq!(outcome.listing_status_registered, 1);
-    let id = InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap();
+    let id = InstrumentId::new("instrument:btc-usd-1usd-inverse-perpetual").unwrap();
     let listing = catalog.listings_for(&id).next().unwrap();
     let status = catalog.current_listing_status(listing).unwrap();
     assert_eq!(status.status(), TradingStatus::Trading);
