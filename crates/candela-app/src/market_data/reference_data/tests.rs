@@ -70,12 +70,74 @@ fn loads_spot_and_fully_specified_derivative_records_transactionally() {
 }
 
 #[test]
-fn embedded_manifest_is_valid_and_has_no_unreviewed_seed_identity() {
+fn embedded_manifest_loads_reviewed_bybit_inverse_market_references() {
     let loaded = load_embedded_manifest().unwrap();
+    let catalog = loaded.catalog();
     assert_eq!(loaded.schema_version(), 1);
-    assert_eq!(loaded.catalog().asset_count(), 0);
-    assert_eq!(loaded.catalog().asset_reference_count(), 0);
-    assert_eq!(loaded.catalog().instrument_count(), 0);
+    assert_eq!(catalog.asset_count(), 3);
+    assert_eq!(catalog.asset_reference_count(), 3);
+    assert_eq!(catalog.instrument_count(), 2);
+
+    for (reference, expected_asset) in [
+        ("BTC", "asset:bitcoin"),
+        ("ETH", "asset:ethereum"),
+        ("USD", "asset:usd"),
+    ] {
+        let reference = ExchangeAssetReference::new(Exchange::Bybit, reference).unwrap();
+        assert_eq!(
+            catalog.asset_id_for_reference(&reference).unwrap().as_str(),
+            expected_asset
+        );
+        assert!(
+            loaded
+                .provenance(&format!("binding:bybit:{}", reference.as_str()))
+                .is_some()
+        );
+    }
+
+    for (instrument_id, base, quote, underlying) in [
+        (
+            "instrument:btc-usd-1usd-inverse-perpetual",
+            "asset:bitcoin",
+            "asset:usd",
+            "asset:bitcoin",
+        ),
+        (
+            "instrument:eth-usd-1usd-inverse-perpetual",
+            "asset:ethereum",
+            "asset:usd",
+            "asset:ethereum",
+        ),
+    ] {
+        let instrument = catalog
+            .instrument(&InstrumentId::new(instrument_id).unwrap())
+            .unwrap();
+        assert_eq!(instrument.base_asset().as_str(), base);
+        assert_eq!(instrument.quote_asset().as_str(), quote);
+        let terms = instrument.derivative_terms().unwrap();
+        assert_eq!(
+            terms.margin_model(),
+            candela_domain::market::MarginModel::Inverse
+        );
+        assert_eq!(terms.margin_asset().as_str(), underlying);
+        assert_eq!(terms.settlement_asset().as_str(), underlying);
+        assert_eq!(terms.contract_size().amount().to_string(), "1");
+        assert_eq!(terms.contract_size().asset().as_str(), "asset:usd");
+        assert!(
+            loaded
+                .provenance(&format!("instrument:{}", instrument_id))
+                .is_some()
+        );
+    }
+
+    assert!(loaded.provenance("asset:asset:bitcoin").is_some());
+    assert!(loaded.provenance("asset:asset:ethereum").is_some());
+    assert!(loaded.provenance("asset:asset:usd").is_some());
+    assert!(
+        catalog
+            .asset(&AssetId::new("asset:tether").unwrap())
+            .is_none()
+    );
 }
 
 #[test]

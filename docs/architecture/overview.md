@@ -8,9 +8,11 @@ The charting engine is maintained in the independent `candela-chart` repository.
 
 ## Workspace structure
 
-- `crates/candela-app`: executable entry point and future desktop composition root.
+- `crates/candela-app`: executable entry point, GPUI composition root, application workflows, and runtime ownership.
 - `crates/candela-domain`: framework- and provider-independent application domain types.
-- `crates/candela-storage`: SQLite-backed infrastructure adapters; depends on the domain, never the reverse.
+- `crates/candela-ingestion`: provider metadata normalization/discovery adapters and provider-neutral discovery contracts; depends on the domain.
+- `crates/candela-provider-bybit`: isolated Bybit V5 REST transport; depends on ingestion contracts and does not own catalog state.
+- `crates/candela-storage`: SQLite-backed trade-event infrastructure adapters; depends on the domain, never the reverse.
 - `docs/architecture`: architecture boundaries and diagrams.
 - `docs/decisions`: accepted architectural decisions and their consequences.
 
@@ -35,7 +37,7 @@ The application catalog owner is the sole mutation authority. Consumers use read
 - `VenueId`: opaque venue identity, not restricted to MIC codes.
 - `Instrument`: identity plus symbol and optional venue association.
 
-These are validated value types, not provider DTOs. They do not perform symbol resolution, ID generation, normalization, serialization, or market-data access. The domain intentionally does not yet define asset classes, contract metadata, or price precision.
+These are validated value types, not provider DTOs. They do not perform symbol resolution, ID generation, normalization, serialization, or market-data access. Asset identity, canonical Spot/derivative instrument metadata, contract terms, and listing-scoped trading rules are modeled in the domain instrument/catalog modules; provider-specific normalization and canonical resolution remain outside the domain.
 
 ## Timeframe model
 
@@ -101,7 +103,7 @@ The executable composition root owns the global `tracing-subscriber` setup and u
 
 ## Current status
 
-This is an evolving workspace foundation, not a functional trading terminal. GPUI integration, market-data providers, order routing, and chart integration are intentionally not represented by placeholder implementations. Durable trade-event persistence now exists in `candela-storage`; other application persistence domains remain unimplemented. Each will be introduced through a focused design and tested change.
+This is an evolving workspace foundation, not a complete market-analysis workstation or functional trading terminal. The native GPUI shell and initial chart panel are implemented; the panel currently renders deterministic synthetic OHLC data through the independent `candela-chart` library. Instrument-metadata discovery contracts and provider normalizers are implemented in `candela-ingestion`, and Bybit V5 Inverse REST transport is isolated in `candela-provider-bybit`. The embedded canonical reference manifest is populated, but Bybit discovery is not configured at application startup and no live feed is connected. Durable trade-event persistence exists in `candela-storage`; provider trade-event ingestion, provider-message inbox deduplication, and restart-stable fallback sequence allocation remain unimplemented. Other application persistence domains are also deferred.
 
 ## Trade identity and lifecycle events
 
@@ -113,4 +115,6 @@ This is an evolving workspace foundation, not a functional trading terminal. GPU
 
 ## Provider-neutral market-data ingestion
 
-The next integration boundary is `candela-ingestion`, a provider-neutral application service that will depend on the domain and storage layers. Provider transports and SDKs remain outside both. The pipeline separates raw-message transport, deterministic provider normalization, and canonical event coordination. External execution identity, provider message identity, canonical `MarketTradeId`, lifecycle `TradeRevision`, provider ordering sequence, and domain `TradeSequence` are distinct contracts. The current journal preserves canonical events and source identity, but does not yet persist provider-message inbox keys or fallback sequence allocator state; therefore exactly-once provider-message ingestion is not currently guaranteed. Those storage capabilities must be added atomically before a provider integration claims that guarantee. See [ADR-0023](../decisions/0023-provider-neutral-market-data-ingestion.md).
+`candela-ingestion` currently implements the provider-neutral market-instrument discovery contract and houses deterministic provider-specific metadata normalizers and canonical discovery adapters. These adapters resolve exact provider references through explicit asset bindings and pre-registered canonical instrument identities; they do not perform network I/O. The focused `candela-provider-bybit` crate owns the first concrete REST transport, Bybit V5 Inverse instruments-info, while `candela-app` composes the transport, bounded worker, mapping, and catalog owner. This instrument-metadata pipeline is distinct from provider trade-event ingestion.
+
+Provider trade-event ingestion remains future work: raw execution transport, deterministic execution normalization, provider-message deduplication, canonical trade-event coordination, and durable fallback sequence allocation are not yet integrated. External execution identity, provider message identity, canonical `MarketTradeId`, lifecycle `TradeRevision`, provider ordering sequence, and domain `TradeSequence` remain distinct contracts. The current journal preserves canonical events and source identity, but does not persist provider-message inbox keys or fallback sequence allocator state; exactly-once provider-message ingestion is therefore not guaranteed. Those storage capabilities must be added atomically before a provider integration claims that guarantee. See [ADR-0023](../decisions/0023-provider-neutral-market-data-ingestion.md).

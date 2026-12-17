@@ -84,7 +84,9 @@ mod tests {
     use candela_provider_bybit::{BybitInverseRestClient, BybitRestClientConfig};
 
     use super::*;
-    use crate::market_data::bybit_discovery::BybitInverseDiscoveryService;
+    use crate::market_data::{
+        bybit_discovery::BybitInverseDiscoveryService, reference_data::load_embedded_manifest,
+    };
 
     struct ThreadWake(thread::Thread);
 
@@ -113,6 +115,10 @@ mod tests {
 
     fn response() -> String {
         r#"{"retCode":0,"retMsg":"OK","result":{"category":"inverse","nextPageCursor":"cursor-next","list":[{"symbol":"BTCUSD","baseCoin":"BTC","quoteCoin":"USD","settleCoin":"BTC","contractType":"InversePerpetual","status":"Trading","priceFilter":{"tickSize":"0.5"},"lotSizeFilter":{"minOrderQty":"1","qtyStep":"1"}}]}}"#.to_owned()
+    }
+
+    fn response_with_btc_and_eth() -> String {
+        r#"{"retCode":0,"retMsg":"OK","result":{"category":"inverse","nextPageCursor":"cursor-next","list":[{"symbol":"BTCUSD","baseCoin":"BTC","quoteCoin":"USD","settleCoin":"BTC","contractType":"InversePerpetual","status":"Trading","priceFilter":{"tickSize":"0.5"},"lotSizeFilter":{"minOrderQty":"1","qtyStep":"1"}},{"symbol":"ETHUSD","baseCoin":"ETH","quoteCoin":"USD","settleCoin":"ETH","contractType":"InversePerpetual","status":"Trading","priceFilter":{"tickSize":"0.01"},"lotSizeFilter":{"minOrderQty":"1","qtyStep":"1"}}]}}"#.to_owned()
     }
 
     fn mock_server(body: String) -> (String, thread::JoinHandle<()>) {
@@ -179,7 +185,7 @@ mod tests {
         );
         catalog
             .register_instrument(CanonicalInstrument::new_derivative(
-                InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap(),
+                InstrumentId::new("instrument:btc-usd-1usd-inverse-perpetual").unwrap(),
                 bitcoin_id,
                 usd_id,
                 terms,
@@ -205,11 +211,11 @@ mod tests {
     }
 
     #[test]
-    fn commits_catalog_and_cursor_after_successful_page_application() {
-        let (base_url, server) = mock_server(response());
+    fn commits_btc_and_eth_catalog_mappings_and_cursor_after_successful_page_application() {
+        let (base_url, server) = mock_server(response_with_btc_and_eth());
         let mut service = service(&base_url);
         let fetched = fetched_page(&mut service);
-        let mut catalog = catalog();
+        let mut catalog = load_embedded_manifest().unwrap().catalog().clone();
 
         let outcome = apply_fetched_page(
             &mut service,
@@ -220,12 +226,12 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(outcome.records_processed, 1);
-        assert_eq!(outcome.listings_processed, 1);
-        assert_eq!(outcome.listing_status_registered, 1);
-        assert_eq!(outcome.trading_rules_registered, 1);
-        assert_eq!(catalog.listing_count(), 1);
-        assert_eq!(catalog.listing_status_listing_count(), 1);
+        assert_eq!(outcome.records_processed, 2);
+        assert_eq!(outcome.listings_processed, 2);
+        assert_eq!(outcome.listing_status_registered, 2);
+        assert_eq!(outcome.trading_rules_registered, 2);
+        assert_eq!(catalog.listing_count(), 2);
+        assert_eq!(catalog.listing_status_listing_count(), 2);
         assert_eq!(
             service.expected_cursor("status:Trading"),
             Some("cursor-next")
@@ -285,7 +291,8 @@ mod tests {
             bitcoin_id.clone(),
             CanonicalContractSize::new("2".parse::<Volume>().unwrap(), usd_id.clone()).unwrap(),
         );
-        let competing_id = InstrumentId::new("instrument:btc-usd-inverse-perpetual-other").unwrap();
+        let competing_id =
+            InstrumentId::new("instrument:btc-usd-1usd-inverse-perpetual-other").unwrap();
         catalog
             .register_instrument(CanonicalInstrument::new_derivative(
                 competing_id.clone(),

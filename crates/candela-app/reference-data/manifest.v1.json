@@ -1,6 +1,199 @@
 {
   "schema_version": 1,
-  "assets": [],
-  "exchange_asset_bindings": [],
-  "instruments": []
+  "assets": [
+    {
+      "id": "asset:bitcoin",
+      "code": "BTC",
+      "display_name": "Bitcoin",
+      "provenance": {
+        "rationale": "Identifies the native Bitcoin economic unit represented by the Bybit Inverse market metadata code BTC. This is a market-unit identity, not a chain-specific token or wallet-transfer identity.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://bitcoin.org/en/faq",
+            "description": "Bitcoin primary project FAQ describing Bitcoin as the peer-to-peer electronic cash system."
+          },
+          {
+            "uri": "https://bitcoin.org/en/vocabulary",
+            "description": "Bitcoin vocabulary documenting BTC as the common unit notation."
+          }
+        ]
+      }
+    },
+    {
+      "id": "asset:ethereum",
+      "code": "ETH",
+      "display_name": "Ether",
+      "provenance": {
+        "rationale": "Identifies Ether, the native economic asset of Ethereum, represented by the Bybit Inverse market metadata code ETH. The identity does not include wrapped or bridged token representations.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://ethereum.org/en/what-is-ether/",
+            "description": "Ethereum.org explains Ether as Ethereum native cryptocurrency and distinguishes wrapped representations."
+          }
+        ]
+      }
+    },
+    {
+      "id": "asset:usd",
+      "code": "USD",
+      "display_name": "US Dollar",
+      "provenance": {
+        "rationale": "Identifies the United States dollar as the fiat quote and contract-face-value denomination emitted by Bybit Inverse market metadata. USD is not USDT, USDC, or a tokenized dollar.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://www.iso.org/iso-4217-currency-codes.html",
+            "description": "ISO 4217 currency-code reference identifying USD as the United States dollar."
+          }
+        ]
+      }
+    }
+  ],
+  "exchange_asset_bindings": [
+    {
+      "exchange": "bybit",
+      "reference": "BTC",
+      "asset_id": "asset:bitcoin",
+      "provenance": {
+        "rationale": "The Bybit V5 Inverse instruments-info response emits baseCoin=BTC and settleCoin=BTC for BTCUSD. This exact code is bound only in the Bybit market-instrument metadata namespace; no wallet, deposit, withdrawal, or network meaning is asserted.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+            "description": "Read-only public V5 inverse instruments-info response observed at 2026-12-17T12:32:52.788Z; confirms the exact market coin code used by this binding."
+          },
+          {
+            "uri": "https://bybit-exchange.github.io/docs/v5/market/instrument",
+            "description": "Official Bybit V5 instrument metadata contract defining baseCoin and settleCoin for market instruments."
+          }
+        ]
+      }
+    },
+    {
+      "exchange": "bybit",
+      "reference": "ETH",
+      "asset_id": "asset:ethereum",
+      "provenance": {
+        "rationale": "The Bybit V5 Inverse instruments-info response emits baseCoin=ETH and settleCoin=ETH for ETHUSD. This exact code is bound only in the Bybit market-instrument metadata namespace; no wallet, deposit, withdrawal, or network meaning is asserted.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+            "description": "Read-only public V5 inverse instruments-info response observed at 2026-12-17T12:32:52.788Z; confirms the exact market coin code used by this binding."
+          },
+          {
+            "uri": "https://bybit-exchange.github.io/docs/v5/market/instrument",
+            "description": "Official Bybit V5 instrument metadata contract defining baseCoin and settleCoin for market instruments."
+          }
+        ]
+      }
+    },
+    {
+      "exchange": "bybit",
+      "reference": "USD",
+      "asset_id": "asset:usd",
+      "provenance": {
+        "rationale": "The Bybit V5 Inverse instruments-info response emits quoteCoin=USD for BTCUSD and ETHUSD. The ISO 4217-backed binding denotes fiat US dollars and is limited to market quote and contract-face-value denomination, not a transferable exchange balance.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+            "description": "Read-only public V5 inverse instruments-info response observed at 2026-12-17T12:32:52.788Z; confirms the exact market coin code used by this binding."
+          },
+          {
+            "uri": "https://bybit-exchange.github.io/docs/v5/market/instrument",
+            "description": "Official Bybit V5 instrument metadata contract defining quoteCoin for market instruments."
+          },
+          {
+            "uri": "https://www.iso.org/iso-4217-currency-codes.html",
+            "description": "ISO 4217 identifies USD as the United States dollar currency code."
+          }
+        ]
+      }
+    }
+  ],
+  "instruments": [
+    {
+      "id": "instrument:btc-usd-1usd-inverse-perpetual",
+      "kind": "derivative",
+      "base_asset_id": "asset:bitcoin",
+      "quote_asset_id": "asset:usd",
+      "derivative": {
+        "contract_kind": {
+          "kind": "perpetual"
+        },
+        "margin_model": "inverse",
+        "margin_asset_id": "asset:bitcoin",
+        "settlement_asset_id": "asset:bitcoin",
+        "contract_size": {
+          "amount": "1",
+          "asset_id": "asset:usd"
+        }
+      },
+      "provenance": {
+        "rationale": "Bybit live V5 metadata identifies BTCUSD as a Trading InversePerpetual with BTC base, USD quote, and BTC settlement. Bybit inverse product documentation defines underlying-denominated margin and settlement; Order Cost documents one contract as one USD. The reference margin asset is a contract property, not an account collateral eligibility list. The explicit 1usd component in the canonical ID distinguishes this one-USD face-value contract from inverse contracts with a different face value.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+            "description": "Read-only public V5 inverse instruments-info response observed at 2026-12-17T12:32:52.788Z; confirms the product symbol, contract type, status, baseCoin, quoteCoin, and settleCoin."
+          },
+          {
+            "uri": "https://bybit-exchange.github.io/docs/v5/market/instrument",
+            "description": "Live product fields and official V5 schema for BTCUSD InversePerpetual."
+          },
+          {
+            "uri": "https://www.bybit.com/en/help-center/article/Inverse-Contract-FAQ",
+            "description": "Bybit inverse FAQ documents underlying-denominated inverse margin, fees, and PnL."
+          },
+          {
+            "uri": "https://www.bybit.com/en/help-center/article/Order-Cost-USDT-Contract",
+            "description": "Bybit Order Cost documentation defines inverse contract quantity as USD-denominated, one contract equals one USD, and explains settlement denomination."
+          }
+        ]
+      }
+    },
+    {
+      "id": "instrument:eth-usd-1usd-inverse-perpetual",
+      "kind": "derivative",
+      "base_asset_id": "asset:ethereum",
+      "quote_asset_id": "asset:usd",
+      "derivative": {
+        "contract_kind": {
+          "kind": "perpetual"
+        },
+        "margin_model": "inverse",
+        "margin_asset_id": "asset:ethereum",
+        "settlement_asset_id": "asset:ethereum",
+        "contract_size": {
+          "amount": "1",
+          "asset_id": "asset:usd"
+        }
+      },
+      "provenance": {
+        "rationale": "Bybit live V5 metadata identifies ETHUSD as a Trading InversePerpetual with ETH base, USD quote, and ETH settlement. Bybit inverse product documentation defines underlying-denominated margin and settlement; Order Cost documents one contract as one USD. The reference margin asset is a contract property, not an account collateral eligibility list. The explicit 1usd component in the canonical ID distinguishes this one-USD face-value contract from inverse contracts with a different face value.",
+        "reviewed_at": "2026-12-17T12:32:52.788Z",
+        "sources": [
+          {
+            "uri": "https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000",
+            "description": "Read-only public V5 inverse instruments-info response observed at 2026-12-17T12:32:52.788Z; confirms the product symbol, contract type, status, baseCoin, quoteCoin, and settleCoin."
+          },
+          {
+            "uri": "https://bybit-exchange.github.io/docs/v5/market/instrument",
+            "description": "Live product fields and official V5 schema for ETHUSD InversePerpetual."
+          },
+          {
+            "uri": "https://www.bybit.com/en/help-center/article/Inverse-Contract-FAQ",
+            "description": "Bybit inverse FAQ documents underlying-denominated inverse margin, fees, and PnL."
+          },
+          {
+            "uri": "https://www.bybit.com/en/help-center/article/Order-Cost-USDT-Contract",
+            "description": "Bybit Order Cost documentation defines inverse contract quantity as USD-denominated, one contract equals one USD, and explains settlement denomination."
+          }
+        ]
+      }
+    }
+  ]
 }

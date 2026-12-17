@@ -262,7 +262,7 @@ pub(crate) mod test_support {
             );
             catalog
                 .register_instrument(CanonicalInstrument::new_derivative(
-                    InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap(),
+                    InstrumentId::new("instrument:btc-usd-1usd-inverse-perpetual").unwrap(),
                     bitcoin.clone(),
                     usd.clone(),
                     terms,
@@ -372,7 +372,7 @@ mod tests {
         assert_eq!(catalog.listing_count(), 1);
         assert_eq!(catalog.trading_rules_snapshot_count(), 1);
 
-        let instrument_id = InstrumentId::new("instrument:btc-usd-inverse-perpetual").unwrap();
+        let instrument_id = InstrumentId::new("instrument:btc-usd-1usd-inverse-perpetual").unwrap();
         let canonical = catalog.instrument(&instrument_id).unwrap();
         assert_eq!(canonical.kind(), InstrumentKind::Derivative);
         let terms = canonical.derivative_terms().unwrap();
