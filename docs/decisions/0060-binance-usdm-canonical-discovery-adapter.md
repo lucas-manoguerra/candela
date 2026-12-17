@@ -14,7 +14,7 @@ The canonical derivative model represents linear payoff and settlement in the qu
 Add a provider-specific adapter that:
 
 - Resolves base, quote, and margin assets only through explicit Binance `ExchangeAssetReference` bindings.
-- Requires the resolved margin asset to equal the quote asset by canonical `AssetId`. This is necessary for the canonical `MarginModel::Linear` quote-denominated payoff model.
+- Requires the resolved provider margin asset to equal the quote asset by canonical `AssetId` for this Binance USD-M adapter. This is a fail-closed, product-specific acceptance rule for the supported USD-M contract family; it is not a general invariant implied by `MarginModel::Linear`. The domain payoff model describes quote-denominated PnL, while the canonical contract terms retain the provider-defined reference margin asset and settlement asset as explicit, independently identified dimensions.
 - Maps recognized `PERPETUAL` to `ContractKind::Perpetual`, and recognized month/quarter contracts to `ContractKind::DatedFuture` using the exact parsed `deliveryDate`.
 - Rejects unknown contract types and `PERPETUAL_DELIVERING`; the latter's delivery-phase semantics cannot be represented without losing lifecycle information.
 - Resolves the canonical derivative only through registered base/quote `AssetId` values and complete `CanonicalDerivativeTerms`.
