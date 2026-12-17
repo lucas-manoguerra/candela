@@ -248,21 +248,10 @@ impl CandelaShell {
                 cx,
             );
             area.set_dock(
-                DockPlacement::Left,
-                DockLayout::v_split().child(
-                    DockLayout::tabs().panel_view(panel_handle(watchlist), cx),
-                    None,
-                ),
-                window,
-                cx,
-            );
-            area.set_dock_size(DockPlacement::Left, px(260.), window, cx);
-            area.set_dock(
                 DockPlacement::Right,
-                DockLayout::v_split().child(
-                    DockLayout::tabs().panel_view(panel_handle(details), cx),
-                    None,
-                ),
+                DockLayout::tabs()
+                    .panel_view(panel_handle(watchlist), cx)
+                    .panel_view(panel_handle(details), cx),
                 window,
                 cx,
             );
