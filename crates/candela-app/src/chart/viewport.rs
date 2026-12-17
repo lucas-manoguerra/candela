@@ -86,6 +86,14 @@ impl ChartViewportState {
         if !self.plot_contains(x, y) {
             return false;
         }
+        self.begin_drag_from_plot(x)
+    }
+
+    /// Starts horizontal navigation after an owning pane has validated the hit target.
+    pub(crate) fn begin_drag_from_plot(&mut self, x: f64) -> bool {
+        if !x.is_finite() || self.viewport.is_none() {
+            return false;
+        }
         self.drag_last_x = Some(x);
         true
     }
@@ -114,7 +122,21 @@ impl ChartViewportState {
         delta_y: f64,
         precise: bool,
     ) -> bool {
-        if !self.plot_contains(x, y) || !delta_x.is_finite() || !delta_y.is_finite() {
+        if !self.plot_contains(x, y) {
+            return false;
+        }
+        self.scroll_from_plot(x, delta_x, delta_y, precise)
+    }
+
+    /// Applies horizontal navigation after an owning pane has validated the hit target.
+    pub(crate) fn scroll_from_plot(
+        &mut self,
+        x: f64,
+        delta_x: f64,
+        delta_y: f64,
+        precise: bool,
+    ) -> bool {
+        if !x.is_finite() || !delta_x.is_finite() || !delta_y.is_finite() {
             return false;
         }
 
