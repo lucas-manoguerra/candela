@@ -1,9 +1,9 @@
 # Canonical asset reference curation — initial evidence review
 
 - **Status:** Preliminary research; no manifest records approved for publication.
-- **Reviewed:** 2026-12-16.
+- **Reviewed:** 2026-12-17.
 - **Scope:** First bounded candidate set for the existing Bybit Inverse discovery adapter.
-- **Related decisions:** ADR-0028, ADR-0034, ADR-0058, ADR-0075.
+- **Related decisions:** ADR-0028, ADR-0034, ADR-0058, ADR-0075, ADR-0076 (Accepted).
 - **Manifest:** `crates/candela-app/reference-data/manifest.v1.json` remains intentionally empty.
 
 ## Purpose and publication rule
@@ -64,16 +64,16 @@ The exact provider codes are supported by the point-in-time Bybit responses belo
 
 ## Current Bybit Inverse market observation
 
-A live read-only query of the public V5 endpoint was performed on 2026-12-16. Requests used `GET https://api.bybit.com/v5/market/instruments-info?category=inverse&symbol=<symbol>`. Both responses returned `retCode: 0`, `retMsg: OK`, and `result.category: inverse`.
+A fresh read-only query of the public V5 endpoint was performed on 2026-12-17. The request used `GET https://api.bybit.com/v5/market/instruments-info?category=inverse&limit=1000`. The local UTC observation timestamp, captured immediately before issuing the request, was `2026-12-17T04:26:11.5978286Z`. This is the observation time, not a timestamp supplied by Bybit. The response returned `retCode: 0`, `retMsg: OK`, and `result.category: inverse`.
 
-| Requested symbol | API response time (UTC) | `contractType` | `status` | `baseCoin` | `quoteCoin` | `settleCoin` |
-|---|---|---|---|---|---|---|
-| `BTCUSD` | `2026-12-16T21:02:59.031Z` | `InversePerpetual` | `Trading` | `BTC` | `USD` | `BTC` |
-| `ETHUSD` | `2026-12-16T21:02:59.505Z` | `InversePerpetual` | `Trading` | `ETH` | `USD` | `ETH` |
+| Symbol | `contractType` | `status` | `baseCoin` | `quoteCoin` | `settleCoin` |
+|---|---|---|---|---|---|
+| `BTCUSD` | `InversePerpetual` | `Trading` | `BTC` | `USD` | `BTC` |
+| `ETHUSD` | `InversePerpetual` | `Trading` | `ETH` | `USD` | `ETH` |
 
-The requests were made at `2026-12-16T21:03:01Z` UTC. This is a point-in-time observation of Bybit's **market instrument namespace**, not a durable listing guarantee and not evidence of deposit/withdrawal network identity. It confirms that the current inverse market metadata emits the exact provider references `BTC`, `ETH`, and `USD` for these two instruments. The observed `priceFilter` and `lotSizeFilter` values are market-rule metadata and do not establish canonical asset identity; they are intentionally not copied into the reference manifest.
+This is a point-in-time observation of Bybit's **market instrument namespace**, not a durable listing guarantee and not evidence of deposit/withdrawal network identity. It reconfirms that the current inverse market metadata emits the exact provider references `BTC`, `ETH`, and `USD` for these two instruments. The observed price and lot-size filters are market-rule metadata and do not establish canonical asset identity; they are intentionally not copied into the reference manifest.
 
-The separate V5 Get Coin Info endpoint documents `coin` plus per-chain `chain`, `chainType`, and `contractAddress` fields. Its official request examples use signed API credentials. No authenticated live BTC/ETH coin-info response was reviewed in this investigation; consequently no wallet/network binding is approved. A current authenticated response must be reviewed independently before any such binding is considered.
+The separate V5 Get Coin Info endpoint documents `coin` plus per-chain `chain`, `chainType`, and `contractAddress` fields. No authenticated live BTC/ETH coin-info response was reviewed in this investigation; consequently no wallet/network binding is approved. A current authenticated response must be reviewed independently before any such binding is considered.
 
 ## Inverse derivative terms — separate evidence
 
@@ -84,7 +84,7 @@ The current public instrument response identifies both observed products as `Inv
 | BTCUSD | Inverse perpetual | 1 contract = 1 USD | BTC | Underlying-denominated inverse model; UTA may use other eligible collateral for initial margin. |
 | ETHUSD | Inverse perpetual | 1 contract = 1 USD | ETH | Underlying-denominated inverse model; UTA may use other eligible collateral for initial margin. |
 
-This supports a candidate manifest `contract_size` of exact amount `1` denominated by the canonical USD asset, and an inverse settlement asset equal to the canonical underlying. It does **not** by itself settle how the current single `margin_asset_id` field should describe an inverse contract when UTA permits alternative collateral assets. The static derivative term must not be confused with an account's collateral policy. ADR-0058 currently describes underlying-denominated margin; reconcile that vocabulary with the current UTA behavior before publishing canonical derivative records. No instrument IDs or manifest records are approved by this research.
+This supports a candidate manifest `contract_size` of exact amount `1` denominated by the canonical USD asset, and both the contract reference margin asset and settlement asset equal to the canonical underlying for these products. ADR-0076 is now **Accepted**: `margin_asset_id` represents the provider-defined contract reference margin denomination, not the complete set of assets an account may pledge. Bybit's UTA Cross/Portfolio collateral flexibility is account-level policy and does not change the BTC/ETH product-level margin, fee, or P&L settlement denomination. The accepted decision therefore resolves the terminology blocker; it does not approve any canonical IDs or manifest records.
 
 ## Evidence register
 
@@ -101,16 +101,16 @@ This supports a candidate manifest `contract_size` of exact amount `1` denominat
 
 ## Publication blockers and required follow-up
 
-1. The current public Bybit V5 Inverse instrument responses for `BTCUSD` and `ETHUSD` are now recorded above, including server timestamps and exact `baseCoin`, `quoteCoin`, and `settleCoin` values. Revalidate them at publication time and verify the adapter-normalized representation against the captured fields.
+1. The fresh 2026-12-17 observation reconfirms `BTCUSD` and `ETHUSD` as Trading `InversePerpetual` instruments with exact `baseCoin`, `quoteCoin`, and `settleCoin` values. Revalidate again immediately before manifest publication and verify the adapter-normalized representation against the captured fields.
 2. No Get Coin Info response is required for the narrowly scoped market-instrument bindings described above. If Candela later models Bybit deposits, withdrawals, or wallet balances, review current authenticated coin/chain records (`coin`, `chain`, `chainType`, `contractAddress`) and design that wallet reference scope separately before publishing any such binding.
-3. The live instrument response confirms `quoteCoin: USD` for the two observed contracts. Before publication, validate the canonical fiat identity and retain ISO 4217 provenance; never infer USD from a symbol suffix or equate it with USDT, USDC, or a tokenized dollar.
+3. The live instrument response confirms `quoteCoin: USD` for both contracts. The canonical fiat identity still requires an explicit, reviewed ISO 4217-backed asset record; never infer USD from a symbol suffix or equate it with USDT, USDC, or a tokenized dollar.
 4. For the current adapter, the exact Bybit market coin code is sufficient as an exchange-scoped market reference because the source endpoint and consumer are both in the instrument metadata namespace. Do not append a guessed network or imply wallet semantics. A future wallet/network integration must define an explicit disambiguating reference contract before adding bindings.
-5. Assign opaque stable IDs only after the evidence and scope are approved. Record a rationale, RFC 3339 review timestamp, and direct source URLs on each asset and binding record.
-6. The official Order Cost documentation supports `1 USD` per inverse contract for BTCUSD/ETHUSD and underlying settlement, while UTA collateral flexibility is account-level. Keep derivative records blocked until ADR-0076 is explicitly accepted and each product-level margin/settlement term is revalidated; do not encode account collateral policy in canonical identity.
+5. Assign and approve opaque stable IDs only after the asset identity and market-only scope are reviewed. Record a rationale, RFC 3339 review timestamp, and direct source URLs on each asset and binding record.
+6. ADR-0076 is Accepted. Product-level terms for BTCUSD/ETHUSD are now supported by the live instrument observation plus Bybit's official inverse margin and order-cost documentation. Remaining publication gates are canonical asset ID selection, per-record provenance, manifest validation, and independent review. Do not encode account collateral policy in canonical identity.
 
 ## Recommendation
 
-Do **not** modify the manifest in this issue. BTC, ETH, and USD are credible candidates for a narrowly scoped Bybit Inverse **market-instrument reference set** (`Bybit:BTC`, `Bybit:ETH`, `Bybit:USD`). The absence of authenticated coin/chain records blocks wallet/deposit/withdrawal bindings, not these market-only candidates. Before publication, revalidate the public instrument metadata, assign reviewed stable IDs, and preserve provenance. Derivative instrument records additionally require the contract terms and margin semantics to be approved under ADR-0076; do not infer account collateral policy. USDT and wrapped/bridged assets remain outside this candidate set. Keep the embedded manifest empty in this research issue; publication belongs in a separately reviewed manifest change.
+Do **not** modify the manifest in this research issue. BTC, ETH, and USD remain supported candidates for a narrowly scoped Bybit Inverse **market-instrument reference set** (`Bybit:BTC`, `Bybit:ETH`, `Bybit:USD`), and the 2026-12-17 live observation reconfirms the exact codes consumed by the adapter. The absence of authenticated coin/chain records blocks wallet/deposit/withdrawal bindings, not these market-only candidates. ADR-0076 is Accepted, so the product-level margin/settlement distinction is resolved. Before publication, approve stable canonical IDs, record provenance for each asset and exchange binding, revalidate the live instruments, and validate the complete manifest in a separate PR. USDT and wrapped/bridged assets remain outside this candidate set. Keep the embedded manifest empty; publication belongs in a separately reviewed manifest change.
 
 ## References
 
