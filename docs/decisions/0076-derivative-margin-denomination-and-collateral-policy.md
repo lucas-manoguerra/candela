@@ -1,8 +1,9 @@
 # ADR-0076: Derivative margin denomination and account collateral policy
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Issue: #162
+- Acceptance review: #179
 
 ## Context
 
@@ -78,13 +79,20 @@ This decision does not change serialized fields, enum values, canonical identity
 
 If future requirements need to expose accepted collateral assets or margin modes, introduce a separate account/risk model with explicit provider, account scope, effective time, and provenance. Do not extend `CanonicalDerivativeTerms` with a variable list of collateral assets.
 
-## Validation required before acceptance
+## Validation completed before acceptance
 
-- Confirm Bybit Inverse margin denomination and UTA cross/portfolio collateral behavior from current official documentation.
-- Confirm Bybit Linear contract denomination and UTA collateral behavior from current official documentation.
-- Confirm Binance COIN-M's explicit `marginAsset` field remains distinct from base, quote, and settlement semantics.
-- Review ADR-0025, ADR-0036, ADR-0054, ADR-0058, ADR-0060, and ADR-0061 for terminology consistency.
-- Confirm no existing manifest or API consumer relies on `margin_asset_id` meaning an account-specific eligible collateral asset.
+- **Bybit Inverse:** current official product documentation confirms underlying-denominated margin, PnL, and settlement for Inverse contracts; UTA Cross/Portfolio may use other eligible collateral assets without changing the contract's PnL settlement denomination.
+- **Bybit Linear:** current official product documentation confirms USDT margin and PnL/settlement for USDT contracts; UTA Cross/Portfolio collateral remains an account-level policy.
+- **Binance COIN-M:** the current `exchangeInfo` schema exposes `baseAsset`, `quoteAsset`, and `marginAsset` as distinct fields. ADR-0061 and its adapter preserve the provider margin asset independently from underlying settlement.
+- **Binance USD-M:** the adapter consumes the explicit provider `marginAsset` and applies its documented, product-specific equality check against quote asset; ADR-0060 explicitly states this is not a universal Linear invariant.
+- **OKX:** the public instruments API documents `settleCcy` as the settlement and margin currency for FUTURES/SWAP/OPTION. The adapter's use of that explicit field for both contract dimensions is therefore provider-backed, not inferred from `MarginModel`.
+- **BingX COIN-M:** official product guidance identifies the base coin as the principal and settlement denomination for Coin-M contracts. Account margin mode remains separate.
+- **Bitunix:** official futures documentation identifies USDT-margined contracts and separately describes Multi-Assets Mode as account-level collateral eligibility.
+- **LBank:** its current Linear instruments API exposes `baseCoin` and `quoteCoin`; official USDT-M contract announcements identify the quote-denominated product family. The adapter remains scoped to that documented Linear product semantics and does not model account collateral eligibility.
+- Reviewed ADR-0025, ADR-0036, ADR-0054, ADR-0058, ADR-0060, and ADR-0061. Their terminology is consistent with this decision: payoff denomination, contract reference margin asset, settlement asset, and contract-size denomination remain distinct.
+- Audited `DerivativeMarket`, `CanonicalDerivativeTerms`, the manifest loader, and current call sites. No account/risk subsystem consumes `margin_asset_id` as an eligible-collateral list or account-selected asset.
+- Confirmed `crates/candela-app/reference-data/manifest.v1.json` remains schema v1 with empty `assets`, `exchange_asset_bindings`, and `instruments` arrays. No identity was published and no discovery was enabled.
+- No serialized field, enum value, constructor, canonical identity key, runtime behavior, or public API was changed by this decision.
 
 ## References
 
@@ -93,6 +101,11 @@ If future requirements need to expose accepted collateral assets or margin modes
 - [Bybit - Introduction to USDT Perpetual and Expiry Contracts](https://www.bybit.com/en/help-center/article/Introduction-to-USDT-Perpetual-Expiry-Contract)
 - [Bybit - Initial Margin (Inverse Perpetual and Expiry Contracts)](https://www.bybit.com/help-center/article/Initial-Margin-Inverse-Contract)
 - [Binance - COIN-M Exchange Information](https://developers.binance.com/docs/derivatives/coin-margined-futures/market-data/rest-api/Exchange-Information)
+- [OKX - API v5 Get Instruments](https://www.okx.com/docs-v5/en/#public-data-rest-api-get-instruments)
+- [BingX - Coin-Margined / Inverse Contract FAQ](https://bingx.com/en/support/articles/11263261657743)
+- [Bitunix - Futures Introduction to Combined Margin](https://www.bitunix.com/hub/helpcenter/article/bitunix-futures-introduction-to-combined-margin?id=80)
+- [LBank - USDT-Margined Perpetual Contract announcement](https://www.lbank.com/support/articles/40492142866201)
+- [LBank - Get Trading Product Information](https://www.lbank.com/apidocs/api-reference/market-data/get-instruments/)
 - [ADR-0025: Exchange and derivative market taxonomy](0025-exchange-and-derivative-market-taxonomy.md)
 - [ADR-0036: Canonical derivative instrument identity](0036-canonical-derivative-instrument-identity.md)
 - [ADR-0054: Canonical derivative option identity](0054-canonical-derivative-option-identity.md)
