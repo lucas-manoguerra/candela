@@ -244,8 +244,8 @@ mod tests {
         assert!(state.apply_pan_snapshot(moved));
         assert_eq!(state.viewport(), Some(moved));
 
-        let resized = HorizontalViewport::new(500.0, moved.bar_spacing(), 0.0, moved.base_index())
-            .unwrap();
+        let resized =
+            HorizontalViewport::new(500.0, moved.bar_spacing(), 0.0, moved.base_index()).unwrap();
         assert!(!state.apply_pan_snapshot(resized));
         assert_eq!(state.viewport(), Some(moved));
     }

@@ -3,8 +3,7 @@
 use candela_chart::scale::{
     ChartPanInputEvent, ChartPanInputRouter, ChartPointerPosition, PriceCoordinate, PriceScale,
     PriceScaleInputEvent, PriceScaleInputRouter, PriceScaleInputTarget, PriceScaleMode,
-    PriceScaleOptions,
-    PriceScaleRange, PriceScaleState, ScreenCoordinate,
+    PriceScaleOptions, PriceScaleRange, PriceScaleState, ScreenCoordinate,
 };
 
 use super::viewport::{ChartViewportState, PlotBounds};
