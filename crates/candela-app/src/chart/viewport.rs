@@ -96,6 +96,14 @@ impl ChartViewportState {
     }
 
     /// Starts horizontal navigation after an owning pane has validated the hit target.
+    #[cfg(test)]
+    pub(crate) fn begin_drag(&mut self, x: f64, y: f64) -> bool {
+        if !self.plot_contains(x, y) {
+            return false;
+        }
+        self.begin_drag_from_plot(x)
+    }
+
     pub(crate) fn begin_drag_from_plot(&mut self, x: f64) -> bool {
         if !x.is_finite() || self.viewport.is_none() {
             return false;
