@@ -60,7 +60,7 @@ Jiff is used internally for IANA timezone lookup, Gregorian date validation, DST
 
 `candela-ingestion` contains provider-specific market-instrument metadata normalizers and canonical discovery adapters, plus provider-neutral discovery query, pagination, snapshot-assessment, and atomic catalog-application contracts. `candela-provider-bybit` owns the Bybit V5 Inverse instruments-info REST transport; `candela-app` composes it with a bounded background worker and the application-owned catalog runtime. The embedded, provenance-bearing reference manifest currently seeds three canonical assets, three Bybit market-metadata bindings, and two Bybit Inverse perpetual instruments. These are curated identity records, not runtime exchange listings or proof of live connectivity. Bybit discovery is not configured at desktop startup, so no live provider feed or market-data readiness is implied.
 
-Provider trade-event ingestion is a separate, not-yet-implemented pipeline. Provider execution normalization, durable provider-message deduplication, fallback sequence allocation, and end-to-end exactly-once ingestion are not provided by the current instrument-metadata discovery adapters.
+Provider trade-event ingestion remains a separate, not-yet-integrated pipeline. Storage already provides durable provider-message inbox deduplication and per-instrument fallback sequence allocation, committed atomically with canonical journal events and validated during recovery. What remains unimplemented is provider execution transport and normalization, canonical identity/revision/order coordination, and end-to-end provider integration. These storage guarantees do not by themselves establish end-to-end exactly-once ingestion or provider ordering guarantees.
 
 ## Durable storage
 
