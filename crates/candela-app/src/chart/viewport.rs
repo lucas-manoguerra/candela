@@ -84,7 +84,9 @@ impl ChartViewportState {
 
     /// Publishes a horizontal viewport snapshot produced by the shared chart-pan router.
     pub(crate) fn apply_pan_snapshot(&mut self, next: HorizontalViewport) -> bool {
-        let Some(current) = self.viewport else { return false; };
+        let Some(current) = self.viewport else {
+            return false;
+        };
         if current.plot_width() != next.plot_width()
             || current.bar_spacing() != next.bar_spacing()
             || current.base_index() != next.base_index()

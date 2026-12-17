@@ -15,8 +15,14 @@ const DRAG_START_THRESHOLD: f64 = 3.0;
 
 #[derive(Clone, Copy, Debug)]
 enum DragState {
-    Pending { start_x: f64, start_y: f64, vertical_enabled: bool },
-    PlotPan { vertical_enabled: bool },
+    Pending {
+        start_x: f64,
+        start_y: f64,
+        vertical_enabled: bool,
+    },
+    PlotPan {
+        vertical_enabled: bool,
+    },
     AxisScale,
 }
 
@@ -36,8 +42,10 @@ pub(crate) struct ChartPriceScaleState {
 impl Default for ChartPriceScaleState {
     fn default() -> Self {
         let mut state = PriceScaleState::new();
-        state.set_manual_range(PriceScaleRange::new(INITIAL_PRICE_MIN, INITIAL_PRICE_MAX)
-            .expect("the demo price range is valid"));
+        state.set_manual_range(
+            PriceScaleRange::new(INITIAL_PRICE_MIN, INITIAL_PRICE_MAX)
+                .expect("the demo price range is valid"),
+        );
         Self {
             state,
             router: PriceScaleInputRouter::new(),
@@ -52,25 +60,48 @@ impl Default for ChartPriceScaleState {
 }
 
 impl ChartPriceScaleState {
-    pub(crate) fn update_geometry(&mut self, plot_bounds: PlotBounds, axis_bounds: PlotBounds, viewport: &mut ChartViewportState) -> bool {
-        if !valid_bounds(plot_bounds) || !valid_bounds(axis_bounds) { return false; }
+    pub(crate) fn update_geometry(
+        &mut self,
+        plot_bounds: PlotBounds,
+        axis_bounds: PlotBounds,
+        viewport: &mut ChartViewportState,
+    ) -> bool {
+        if !valid_bounds(plot_bounds) || !valid_bounds(axis_bounds) {
+            return false;
+        }
         let resized = self.plot_bounds.is_some_and(|previous| {
             (previous.x - plot_bounds.x).abs() > f64::EPSILON
                 || (previous.y - plot_bounds.y).abs() > f64::EPSILON
                 || (previous.width - plot_bounds.width).abs() > f64::EPSILON
                 || (previous.height - plot_bounds.height).abs() > f64::EPSILON
         });
-        if resized { self.cancel_drag(viewport); }
-        let Some(range) = self.state.range() else { return false; };
-        let Ok(scale) = PriceScale::new(plot_bounds.height, range, PriceScaleOptions::new(PriceScaleMode::Normal)) else { return false; };
+        if resized {
+            self.cancel_drag(viewport);
+        }
+        let Some(range) = self.state.range() else {
+            return false;
+        };
+        let Ok(scale) = PriceScale::new(
+            plot_bounds.height,
+            range,
+            PriceScaleOptions::new(PriceScaleMode::Normal),
+        ) else {
+            return false;
+        };
         self.plot_bounds = Some(plot_bounds);
         self.axis_bounds = Some(axis_bounds);
         self.scale = Some(scale);
         true
     }
 
-    pub(crate) fn update_secondary_geometry(&mut self, bounds: Option<PlotBounds>, viewport: &mut ChartViewportState) -> bool {
-        if bounds.is_some_and(|bounds| !valid_bounds(bounds)) { return false; }
+    pub(crate) fn update_secondary_geometry(
+        &mut self,
+        bounds: Option<PlotBounds>,
+        viewport: &mut ChartViewportState,
+    ) -> bool {
+        if bounds.is_some_and(|bounds| !valid_bounds(bounds)) {
+            return false;
+        }
         if self.secondary_plot_bounds != bounds {
             self.cancel_drag(viewport);
             self.secondary_plot_bounds = bounds;
@@ -78,7 +109,9 @@ impl ChartPriceScaleState {
         true
     }
 
-    pub(crate) fn scale(&self) -> Option<PriceScale> { self.scale }
+    pub(crate) fn scale(&self) -> Option<PriceScale> {
+        self.scale
+    }
 
     pub(crate) fn begin_drag(&mut self, x: f64, y: f64) -> bool {
         if self.axis_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
@@ -93,24 +126,52 @@ impl ChartPriceScaleState {
             return false;
         }
         if self.plot_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
-            self.drag = Some(DragState::Pending { start_x: x, start_y: y, vertical_enabled: true });
+            self.drag = Some(DragState::Pending {
+                start_x: x,
+                start_y: y,
+                vertical_enabled: true,
+            });
             return true;
         }
-        if self.secondary_plot_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
-            self.drag = Some(DragState::Pending { start_x: x, start_y: y, vertical_enabled: false });
+        if self
+            .secondary_plot_bounds
+            .is_some_and(|bounds| bounds.contains(x, y))
+        {
+            self.drag = Some(DragState::Pending {
+                start_x: x,
+                start_y: y,
+                vertical_enabled: false,
+            });
             return true;
         }
         false
     }
 
     pub(crate) fn drag_to(&mut self, x: f64, y: f64, viewport: &mut ChartViewportState) -> bool {
-        if !x.is_finite() || !y.is_finite() { return false; }
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
         match self.drag {
-            Some(DragState::Pending { start_x, start_y, vertical_enabled }) => {
-                if (x - start_x).abs().max((y - start_y).abs()) < DRAG_START_THRESHOLD { return false; }
+            Some(DragState::Pending {
+                start_x,
+                start_y,
+                vertical_enabled,
+            }) => {
+                if (x - start_x).abs().max((y - start_y).abs()) < DRAG_START_THRESHOLD {
+                    return false;
+                }
                 if vertical_enabled {
-                    let Some(position) = self.pointer_position(start_x, start_y) else { self.drag = None; return false; };
-                    if !self.route_plot_pointer(viewport, ChartPanInputEvent::PointerDown { pointer_id: POINTER_ID, position }) {
+                    let Some(position) = self.pointer_position(start_x, start_y) else {
+                        self.drag = None;
+                        return false;
+                    };
+                    if !self.route_plot_pointer(
+                        viewport,
+                        ChartPanInputEvent::PointerDown {
+                            pointer_id: POINTER_ID,
+                            position,
+                        },
+                    ) {
                         self.drag = None;
                         return false;
                     }
@@ -121,18 +182,35 @@ impl ChartPriceScaleState {
                 self.drag = Some(DragState::PlotPan { vertical_enabled });
                 self.update_plot_pan(x, y, vertical_enabled, viewport)
             }
-            Some(DragState::PlotPan { vertical_enabled }) => self.update_plot_pan(x, y, vertical_enabled, viewport),
+            Some(DragState::PlotPan { vertical_enabled }) => {
+                self.update_plot_pan(x, y, vertical_enabled, viewport)
+            }
             Some(DragState::AxisScale) => self.route_pointer(PriceScaleInputEvent::PointerMove {
-                pointer_id: POINTER_ID, coordinate: self.coordinate(y),
+                pointer_id: POINTER_ID,
+                coordinate: self.coordinate(y),
             }),
             None => false,
         }
     }
 
-    fn update_plot_pan(&mut self, x: f64, y: f64, vertical_enabled: bool, viewport: &mut ChartViewportState) -> bool {
+    fn update_plot_pan(
+        &mut self,
+        x: f64,
+        y: f64,
+        vertical_enabled: bool,
+        viewport: &mut ChartViewportState,
+    ) -> bool {
         if vertical_enabled {
-            let Some(position) = self.pointer_position(x, y) else { return false; };
-            self.route_plot_pointer(viewport, ChartPanInputEvent::PointerMove { pointer_id: POINTER_ID, position })
+            let Some(position) = self.pointer_position(x, y) else {
+                return false;
+            };
+            self.route_plot_pointer(
+                viewport,
+                ChartPanInputEvent::PointerMove {
+                    pointer_id: POINTER_ID,
+                    position,
+                },
+            )
         } else {
             viewport.drag_to(x)
         }
@@ -140,49 +218,94 @@ impl ChartPriceScaleState {
 
     pub(crate) fn end_drag(&mut self, viewport: &mut ChartViewportState) {
         match self.drag.take() {
-            Some(DragState::PlotPan { vertical_enabled: true }) =>
-                { self.route_plot_pointer(viewport, ChartPanInputEvent::PointerUp { pointer_id: POINTER_ID }); }
-            Some(DragState::PlotPan { vertical_enabled: false }) => viewport.end_drag(),
-            Some(DragState::AxisScale) => { self.route_pointer(PriceScaleInputEvent::PointerUp { pointer_id: POINTER_ID }); }
+            Some(DragState::PlotPan {
+                vertical_enabled: true,
+            }) => {
+                self.route_plot_pointer(
+                    viewport,
+                    ChartPanInputEvent::PointerUp {
+                        pointer_id: POINTER_ID,
+                    },
+                );
+            }
+            Some(DragState::PlotPan {
+                vertical_enabled: false,
+            }) => viewport.end_drag(),
+            Some(DragState::AxisScale) => {
+                self.route_pointer(PriceScaleInputEvent::PointerUp {
+                    pointer_id: POINTER_ID,
+                });
+            }
             Some(DragState::Pending { .. }) | None => {}
         }
     }
 
     pub(crate) fn cancel_drag(&mut self, viewport: &mut ChartViewportState) {
         let active = self.drag.take();
-        if matches!(active, Some(DragState::PlotPan { vertical_enabled: false })) { viewport.end_drag(); }
+        if matches!(
+            active,
+            Some(DragState::PlotPan {
+                vertical_enabled: false
+            })
+        ) {
+            viewport.end_drag();
+        }
         self.plot_router.cancel(&mut self.state);
         self.router.cancel(&mut self.state);
     }
 
-    pub(crate) fn scroll(&mut self, x: f64, y: f64, delta_x: f64, delta_y: f64, precise: bool, viewport: &mut ChartViewportState) -> bool {
+    pub(crate) fn scroll(
+        &mut self,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+        precise: bool,
+        viewport: &mut ChartViewportState,
+    ) -> bool {
         if self.axis_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
             return self.route_pointer(PriceScaleInputEvent::Wheel {
                 target: candela_chart::scale::PriceScaleInputTarget::Axis,
-                coordinate: self.coordinate(y), delta_y,
+                coordinate: self.coordinate(y),
+                delta_y,
             });
         }
         if self.plot_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
             let horizontal_changed = viewport.scroll(x, y, delta_x, delta_y, precise);
-            let vertical_changed = precise && delta_x.abs() > f64::EPSILON && delta_y.abs() > f64::EPSILON && self.pan_price_by_pixels(y, delta_y);
+            let vertical_changed = precise
+                && delta_x.abs() > f64::EPSILON
+                && delta_y.abs() > f64::EPSILON
+                && self.pan_price_by_pixels(y, delta_y);
             return horizontal_changed || vertical_changed;
         }
-        if self.secondary_plot_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
+        if self
+            .secondary_plot_bounds
+            .is_some_and(|bounds| bounds.contains(x, y))
+        {
             return viewport.scroll_from_plot(x, delta_x, delta_y, precise);
         }
         false
     }
 
     fn pan_price_by_pixels(&mut self, global_y: f64, delta_y: f64) -> bool {
-        if !delta_y.is_finite() { return false; }
+        if !delta_y.is_finite() {
+            return false;
+        }
         let start = self.coordinate(global_y);
         if !self.route_pointer(PriceScaleInputEvent::PointerDown {
-            pointer_id: POINTER_ID, target: candela_chart::scale::PriceScaleInputTarget::Body, coordinate: start,
-        }) { return false; }
+            pointer_id: POINTER_ID,
+            target: candela_chart::scale::PriceScaleInputTarget::Body,
+            coordinate: start,
+        }) {
+            return false;
+        }
         let moved = self.route_pointer(PriceScaleInputEvent::PointerMove {
-            pointer_id: POINTER_ID, coordinate: self.coordinate(global_y + delta_y),
+            pointer_id: POINTER_ID,
+            coordinate: self.coordinate(global_y + delta_y),
         });
-        self.route_pointer(PriceScaleInputEvent::PointerUp { pointer_id: POINTER_ID });
+        self.route_pointer(PriceScaleInputEvent::PointerUp {
+            pointer_id: POINTER_ID,
+        });
         moved
     }
 
@@ -194,43 +317,70 @@ impl ChartPriceScaleState {
         })
     }
 
-    fn route_plot_pointer(&mut self, viewport: &mut ChartViewportState, event: ChartPanInputEvent) -> bool {
+    fn route_plot_pointer(
+        &mut self,
+        viewport: &mut ChartViewportState,
+        event: ChartPanInputEvent,
+    ) -> bool {
         let (Some(viewport_snapshot), Some(scale)) = (viewport.viewport(), self.scale) else {
             self.plot_router.cancel(&mut self.state);
             return false;
         };
-        let Ok(outcome) = self.plot_router.route(&viewport_snapshot, &mut self.state, &scale, event) else {
+        let Ok(outcome) =
+            self.plot_router
+                .route(&viewport_snapshot, &mut self.state, &scale, event)
+        else {
             self.plot_router.cancel(&mut self.state);
             self.drag = None;
             return false;
         };
-        let next_scale = outcome.price_range().and_then(|range| PriceScale::new(
-            scale.height(), range, PriceScaleOptions::new(PriceScaleMode::Normal),
-        ).ok());
+        let next_scale = outcome.price_range().and_then(|range| {
+            PriceScale::new(
+                scale.height(),
+                range,
+                PriceScaleOptions::new(PriceScaleMode::Normal),
+            )
+            .ok()
+        });
         if outcome.price_range().is_some() && next_scale.is_none() {
             self.plot_router.cancel(&mut self.state);
             self.drag = None;
             return false;
         }
-        if let Some(next_viewport) = outcome.viewport() && !viewport.apply_pan_snapshot(next_viewport) {
+        if let Some(next_viewport) = outcome.viewport()
+            && !viewport.apply_pan_snapshot(next_viewport)
+        {
             self.plot_router.cancel(&mut self.state);
             self.drag = None;
             return false;
         }
-        if let Some(next_scale) = next_scale { self.scale = Some(next_scale); }
+        if let Some(next_scale) = next_scale {
+            self.scale = Some(next_scale);
+        }
         outcome.is_consumed()
     }
 
     fn coordinate(&self, global_y: f64) -> PriceCoordinate {
-        let local_y = self.plot_bounds.map_or(f64::NAN, |bounds| global_y - bounds.y);
+        let local_y = self
+            .plot_bounds
+            .map_or(f64::NAN, |bounds| global_y - bounds.y);
         PriceCoordinate::new(local_y).expect("pointer coordinates are finite after hit testing")
     }
 
     fn route_pointer(&mut self, event: PriceScaleInputEvent) -> bool {
-        let Some(scale) = self.scale else { return false; };
-        let Ok(outcome) = self.router.route(&mut self.state, &scale, event) else { return false; };
+        let Some(scale) = self.scale else {
+            return false;
+        };
+        let Ok(outcome) = self.router.route(&mut self.state, &scale, event) else {
+            return false;
+        };
         if let Some(range) = outcome.range() {
-            self.scale = PriceScale::new(scale.height(), range, PriceScaleOptions::new(PriceScaleMode::Normal)).ok();
+            self.scale = PriceScale::new(
+                scale.height(),
+                range,
+                PriceScaleOptions::new(PriceScaleMode::Normal),
+            )
+            .ok();
         }
         outcome.range().is_some() || outcome.is_consumed()
     }

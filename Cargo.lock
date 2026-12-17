@@ -873,7 +873,7 @@ dependencies = [
 [[package]]
 name = "candela-chart"
 version = "0.1.0"
-source = "git+https://github.com/lucas-manoguerra/candela-chart?rev=be71520aa68a93c6e2c32009a65863afebe41e94#be71520aa68a93c6e2c32009a65863afebe41e94"
+source = "git+https://github.com/lucas-manoguerra/candela-chart?rev=8315510f5dd69a369eb1223da166d48e7863d556#8315510f5dd69a369eb1223da166d48e7863d556"
 dependencies = [
  "euclid",
  "jiff 1.1.0",
