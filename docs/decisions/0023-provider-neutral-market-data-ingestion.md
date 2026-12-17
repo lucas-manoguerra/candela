@@ -9,7 +9,7 @@ The domain now defines canonical trade observations and lifecycle events, while 
 
 An ingestion boundary must normalize provider messages without losing exact financial values or provenance, preserve canonical trade identity across corrections and restarts, establish deterministic ordering, reject or deduplicate replay safely, and hand accepted events to the durable projection coordinator. Provider event IDs, execution IDs, provider sequence numbers, and the domain's `TradeSequence` have different meanings and must not be conflated.
 
-The current storage API atomically appends one `MarketTradeEvent` and publishes the matching in-memory projection. It does not yet persist provider-message inbox/deduplication keys or a durable sequence allocator. Those capabilities are prerequisites for claiming exactly-once provider-message processing or deterministic fallback sequence allocation across reconnects.
+At the time this decision was accepted, storage atomically appended canonical lifecycle events but did not yet provide a durable provider-message inbox or fallback sequence allocator. Those capabilities were identified as prerequisites for safe message replay and restart-stable ordering. They have since been implemented in `candela-storage` (inbox schema v2 and sequence allocator schema v3); their presence does not itself implement provider ingestion or establish end-to-end exactly-once processing.
 
 ## Decision
 
@@ -31,7 +31,7 @@ The current storage API atomically appends one `MarketTradeEvent` and publishes 
 
 - The domain remains provider-neutral and can be tested without network access. Storage remains responsible for durable canonical events and projection consistency.
 - Provider-specific semantics are isolated at the adapter boundary; the ingestion coordinator owns cross-provider identity, revision, and ordering invariants.
-- Exactly-once processing is not claimed by the current implementation. The atomic provider-message inbox is implemented; durable fallback sequence allocation and provider-specific ordering guarantees remain prerequisites for providers that cannot supply enforceable stable ordering semantics.
+- End-to-end exactly-once processing is not claimed. The atomic provider-message inbox and durable per-instrument fallback sequence allocator are implemented in `candela-storage`; provider-specific ordering guarantees, execution normalization, canonical event coordination, and downstream delivery remain prerequisites for an integrated provider pipeline.
 - Providers without stable execution IDs cannot safely support corrections/cancellations across restarts unless an adapter can derive a stable identity from a documented immutable key. Heuristic matching by timestamp/price/volume is not acceptable as canonical identity.
 - Async transport can evolve independently from the deterministic synchronous ingestion core. Bounded queues and explicit backpressure prevent network bursts from causing unbounded memory growth.
 - No provider integration is implemented by this decision. Concrete adapter APIs will be introduced with the first provider and validated against captured, sanitized protocol fixtures plus deterministic replay tests.
@@ -54,6 +54,13 @@ The first durable provider-message inbox is implemented in candela-storage:
 - The inbox row references the canonical journal event. The key and event append are committed in one BEGIN IMMEDIATE transaction; a failed inbox insert rolls back the event append.
 - Exact message replay is ignored, a new message key for an identical lifecycle event is recorded without duplicating the event, and conflicting reuse of a message key is rejected.
 - The inbox is recovered implicitly with the authoritative event journal; no in-memory deduplication state is required after restart.
-- This does not yet claim end-to-end exactly-once ingestion. The ingestion coordinator, provider adapters, durable fallback TradeSequence allocator, downstream outbox/cursor, and provider-specific ordering guarantees remain separate work.
+- This storage capability provides durable message-level idempotency, not end-to-end exactly-once ingestion. At the time of this implementation note, the ingestion coordinator, provider adapters, durable fallback `TradeSequence` allocator, downstream outbox/cursor, and provider-specific ordering guarantees remained separate work; the allocator was subsequently implemented under [ADR-0024](0024-durable-trade-sequence-allocation.md).
 
 The initial provider set was selected after this ADR: Binance, OKX, BingX, LBank, Bitunix, and Bybit. Their normalized exchange and derivative market taxonomy is defined in [ADR-0025](0025-exchange-and-derivative-market-taxonomy.md).
+
+## Current implementation status (2026-12-17)
+
+- `candela-storage` schema v2 persists append-only provider-message inbox keys scoped by instrument, stable source namespace, and message ID. Inbox keys reference canonical journal events and are committed atomically with event insertion; exact replay is idempotent and conflicting reuse is rejected.
+- `candela-storage` schema v3 persists a per-instrument fallback sequence high-water mark as canonical unsigned decimal text. Event sequence and inbox writes advance the high-water mark in the same SQLite transaction; recovery validates it against the journal. Migration from earlier schema versions reconstructs the high-water mark from existing journal events.
+- The public storage API exposes `apply_ingested`, `apply_new_trade`, and `apply_ingested_new_trade` for these contracts. ADR-0024 records the allocator decision.
+- Provider execution transport, provider-specific normalization, canonical trade identity/revision/order coordination, historical/live reconciliation, and downstream outbox/cursor are not integrated. Therefore end-to-end exactly-once ingestion and provider ordering guarantees are not claimed.
