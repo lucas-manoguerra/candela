@@ -216,9 +216,42 @@ impl ChartPriceScaleState {
             });
         }
         if self.plot_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
-            return viewport.scroll(x, y, delta_x, delta_y, precise);
+            let horizontal_changed = viewport.scroll(x, y, delta_x, delta_y, precise);
+            let vertical_changed = precise
+                && delta_x.abs() > f64::EPSILON
+                && delta_y.abs() > f64::EPSILON
+                && self.pan_price_by_pixels(y, delta_y);
+            return horizontal_changed || vertical_changed;
         }
         false
+    }
+
+    /// Applies the vertical component of a diagonal precise-scroll event.
+    ///
+    /// Vertical-only precise scrolling retains the chart's existing convention
+    /// of panning time; the price range is additionally panned when the same
+    /// event carries an explicit horizontal component.
+    fn pan_price_by_pixels(&mut self, global_y: f64, delta_y: f64) -> bool {
+        if !delta_y.is_finite() {
+            return false;
+        }
+        let start = self.coordinate(global_y);
+        if !self.route_pointer(PriceScaleInputEvent::PointerDown {
+            pointer_id: POINTER_ID,
+            target: PriceScaleInputTarget::Body,
+            coordinate: start,
+        }) {
+            return false;
+        }
+
+        let moved = self.route_pointer(PriceScaleInputEvent::PointerMove {
+            pointer_id: POINTER_ID,
+            coordinate: self.coordinate(global_y + delta_y),
+        });
+        self.route_pointer(PriceScaleInputEvent::PointerUp {
+            pointer_id: POINTER_ID,
+        });
+        moved
     }
 
     fn coordinate(&self, global_y: f64) -> PriceCoordinate {
@@ -449,6 +482,39 @@ mod tests {
             horizontal.viewport().unwrap().visible_range().unwrap(),
             initial_time
         );
+    }
+
+    #[test]
+    fn diagonal_precise_plot_scroll_pans_time_and_prices_together() {
+        let (mut price, mut horizontal) = setup();
+        let before_price = price.scale().unwrap().range();
+        let before_time = horizontal.viewport().unwrap().visible_range().unwrap();
+
+        assert!(price.scroll(300.0, 120.0, 18.0, 24.0, true, &mut horizontal));
+
+        assert_ne!(
+            horizontal.viewport().unwrap().visible_range().unwrap(),
+            before_time
+        );
+        assert_ne!(price.state.range(), Some(before_price));
+        assert!(!price.router.has_pointer_capture());
+        assert!(!price.state.is_interacting());
+    }
+
+    #[test]
+    fn horizontal_precise_plot_scroll_does_not_change_prices() {
+        let (mut price, mut horizontal) = setup();
+        let before_price = price.scale().unwrap().range();
+        let before_time = horizontal.viewport().unwrap().visible_range().unwrap();
+
+        assert!(price.scroll(300.0, 120.0, 18.0, 0.0, true, &mut horizontal));
+
+        assert_ne!(
+            horizontal.viewport().unwrap().visible_range().unwrap(),
+            before_time
+        );
+        assert_eq!(price.state.range(), Some(before_price));
+        assert!(!price.router.has_pointer_capture());
     }
 
     #[test]
