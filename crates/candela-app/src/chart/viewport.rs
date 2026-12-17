@@ -236,6 +236,21 @@ mod tests {
     }
 
     #[test]
+    fn applies_core_pan_snapshots_only_when_viewport_geometry_matches() {
+        let mut state = state();
+        let mut moved = state.viewport().unwrap();
+        moved.pan_by(2.0).unwrap();
+
+        assert!(state.apply_pan_snapshot(moved));
+        assert_eq!(state.viewport(), Some(moved));
+
+        let resized = HorizontalViewport::new(500.0, moved.bar_spacing(), 0.0, moved.base_index())
+            .unwrap();
+        assert!(!state.apply_pan_snapshot(resized));
+        assert_eq!(state.viewport(), Some(moved));
+    }
+
+    #[test]
     fn zoom_keeps_the_logical_coordinate_under_the_pointer() {
         let mut state = state();
         let viewport = state.viewport().unwrap();
