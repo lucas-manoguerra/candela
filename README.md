@@ -2,7 +2,7 @@
 
 Candela is a cross-platform, native desktop market-analysis workstation being developed in Rust with GPUI as its selected UI framework.
 
-> **Status:** early development. This repository contains the Rust workspace and initial domain foundations; it is not yet a usable desktop analysis application.
+> **Status:** early development. The native GPUI desktop shell, initial chart panel, canonical market-reference bootstrap, provider-neutral instrument-discovery pipeline, and isolated Bybit V5 Inverse REST transport are implemented. The chart panel still uses deterministic synthetic data, and Bybit discovery is not configured at application startup; this is not yet a live market-data workstation.
 >
 > **Product scope:** read-only market analysis, charting, indicators, drawing tools, watchlists, and local workspaces. No order execution, broker connections, paper trading, replay, community features, or Candela user accounts are planned for the initial product. See [ADR-0030](docs/decisions/0030-native-local-first-product-boundary.md) and [ADR-0031](docs/decisions/0031-analysis-only-product-scope.md).
 
@@ -20,9 +20,11 @@ Candela is a cross-platform, native desktop market-analysis workstation being de
 .
 |-- .github/
 |-- crates/
-|   |-- candela-app/       # Executable composition root
-|   |-- candela-domain/    # Framework- and provider-independent domain types
-|   |-- candela-storage/   # SQLite-backed durable infrastructure adapters
+|   |-- candela-app/           # Executable composition root and GPUI application
+|   |-- candela-domain/        # Framework- and provider-independent domain types
+|   |-- candela-ingestion/     # Provider-neutral metadata discovery and ingestion contracts
+|   |-- candela-provider-bybit/ # Isolated Bybit V5 REST transport adapter
+|   |-- candela-storage/       # SQLite-backed durable trade-event infrastructure
 |-- docs/
 |   |-- architecture/
 |   |-- decisions/
@@ -36,7 +38,7 @@ Candela is a cross-platform, native desktop market-analysis workstation being de
 
 ## Domain foundation
 
-The `candela-app` executable now starts a native GPUI 0.3.0 window with the initial workspace, watchlist, chart-area, and connection-status regions. These are structural shell surfaces; market data and chart rendering are integrated in subsequent milestones. See [ADR-0033](docs/decisions/0033-native-gpui-desktop-shell.md).
+The `candela-app` executable starts a native GPUI window with the initial workspace and a chart panel. The panel consumes the independent `candela-chart` renderer through an application-owned adapter and currently displays deterministic synthetic OHLC data; provider-backed selection and historical/live chart data are not yet connected. See [ADR-0033](docs/decisions/0033-native-gpui-desktop-shell.md).
 
 The `candela-domain` crate currently provides:
 
@@ -53,6 +55,12 @@ The `candela-domain` crate currently provides:
 - Ordered watchlists (`WatchlistId`, `WatchlistName`, and `Watchlist`) keyed by stable `InstrumentId` values, with duplicate-free membership and explicit display order.
 
 Jiff is used internally for IANA timezone lookup, Gregorian date validation, DST-aware conversion, and UTC timestamps. Its types are not exposed by the domain API. `rust_decimal` is similarly hidden behind `Price` and `Volume`; conversion to `f64` is explicitly lossy and reserved for presentation. The domain provides explicit date-specific closures and replacement schedules, but does not include exchange holiday datasets, recurring holiday rules, exchange identifiers, or external calendar-data provenance. A closure suppresses sessions starting on that date but does not cancel an overnight session started on the preceding date. See [ADR-0007](docs/decisions/0007-timezone-aware-trading-sessions.md), [ADR-0008](docs/decisions/0008-weekly-market-calendar-composition.md), [ADR-0009](docs/decisions/0009-date-specific-market-calendar-overrides.md), [ADR-0010](docs/decisions/0010-calendar-timeframe-period-alignment.md), [ADR-0011](docs/decisions/0011-lazy-market-session-period-iteration.md), [ADR-0012](docs/decisions/0012-exact-decimal-market-values.md), [ADR-0013](docs/decisions/0013-timestamped-market-bars.md), [ADR-0014](docs/decisions/0014-ordered-market-bar-series.md), [ADR-0015](docs/decisions/0015-ordered-market-trade-observations.md), and [ADR-0016](docs/decisions/0016-market-calendar-session-lookup.md).
+
+## Market-data integration status
+
+`candela-ingestion` contains provider-specific market-instrument metadata normalizers and canonical discovery adapters, plus provider-neutral discovery query, pagination, snapshot-assessment, and atomic catalog-application contracts. `candela-provider-bybit` owns the Bybit V5 Inverse instruments-info REST transport; `candela-app` composes it with a bounded background worker and the application-owned catalog runtime. The embedded, provenance-bearing reference manifest currently seeds three canonical assets, three Bybit market-metadata bindings, and two Bybit Inverse perpetual instruments. These are curated identity records, not runtime exchange listings or proof of live connectivity. Bybit discovery is not configured at desktop startup, so no live provider feed or market-data readiness is implied.
+
+Provider trade-event ingestion is a separate, not-yet-implemented pipeline. Provider execution normalization, durable provider-message deduplication, fallback sequence allocation, and end-to-end exactly-once ingestion are not provided by the current instrument-metadata discovery adapters.
 
 ## Durable storage
 
