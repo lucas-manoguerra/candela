@@ -2,7 +2,8 @@
 
 use candela_chart::scale::{
     ChartPanInputEvent, ChartPanInputRouter, ChartPointerPosition, PriceCoordinate, PriceScale,
-    PriceScaleInputEvent, PriceScaleInputRouter, PriceScaleMode, PriceScaleOptions,
+    PriceScaleInputEvent, PriceScaleInputRouter, PriceScaleInputTarget, PriceScaleMode,
+    PriceScaleOptions,
     PriceScaleRange, PriceScaleState, ScreenCoordinate,
 };
 
@@ -60,6 +61,7 @@ impl Default for ChartPriceScaleState {
 }
 
 impl ChartPriceScaleState {
+    /// Refreshes hit regions and scale geometry after the panel is laid out.
     pub(crate) fn update_geometry(
         &mut self,
         plot_bounds: PlotBounds,
@@ -113,11 +115,12 @@ impl ChartPriceScaleState {
         self.scale
     }
 
+    /// Starts an axis-scale gesture or a pane-aware plot drag candidate.
     pub(crate) fn begin_drag(&mut self, x: f64, y: f64) -> bool {
         if self.axis_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
             if self.route_pointer(PriceScaleInputEvent::PointerDown {
                 pointer_id: POINTER_ID,
-                target: candela_chart::scale::PriceScaleInputTarget::Axis,
+                target: PriceScaleInputTarget::Axis,
                 coordinate: self.coordinate(y),
             }) {
                 self.drag = Some(DragState::AxisScale);
@@ -147,6 +150,7 @@ impl ChartPriceScaleState {
         false
     }
 
+    /// Applies chart-body movement through one core pointer capture and publishes both snapshots.
     pub(crate) fn drag_to(&mut self, x: f64, y: f64, viewport: &mut ChartViewportState) -> bool {
         if !x.is_finite() || !y.is_finite() {
             return false;
@@ -216,6 +220,7 @@ impl ChartPriceScaleState {
         }
     }
 
+    /// Ends both dimensions of an active plot pan, or the independent axis-scale gesture.
     pub(crate) fn end_drag(&mut self, viewport: &mut ChartViewportState) {
         match self.drag.take() {
             Some(DragState::PlotPan {
@@ -240,6 +245,7 @@ impl ChartPriceScaleState {
         }
     }
 
+    /// Cancels active gestures and releases both core and app-owned pointer state.
     pub(crate) fn cancel_drag(&mut self, viewport: &mut ChartViewportState) {
         let active = self.drag.take();
         if matches!(
@@ -254,6 +260,7 @@ impl ChartPriceScaleState {
         self.router.cancel(&mut self.state);
     }
 
+    /// Routes wheel input to the vertical axis gutter or existing horizontal plot navigation.
     pub(crate) fn scroll(
         &mut self,
         x: f64,
@@ -265,7 +272,7 @@ impl ChartPriceScaleState {
     ) -> bool {
         if self.axis_bounds.is_some_and(|bounds| bounds.contains(x, y)) {
             return self.route_pointer(PriceScaleInputEvent::Wheel {
-                target: candela_chart::scale::PriceScaleInputTarget::Axis,
+                target: PriceScaleInputTarget::Axis,
                 coordinate: self.coordinate(y),
                 delta_y,
             });
@@ -287,6 +294,10 @@ impl ChartPriceScaleState {
         false
     }
 
+    /// Applies the vertical component of a diagonal precise-scroll event.
+    ///
+    /// Vertical-only precise scrolling retains the existing time-pan convention; price
+    /// navigation is additionally applied when the event carries both axis deltas.
     fn pan_price_by_pixels(&mut self, global_y: f64, delta_y: f64) -> bool {
         if !delta_y.is_finite() {
             return false;
@@ -294,7 +305,7 @@ impl ChartPriceScaleState {
         let start = self.coordinate(global_y);
         if !self.route_pointer(PriceScaleInputEvent::PointerDown {
             pointer_id: POINTER_ID,
-            target: candela_chart::scale::PriceScaleInputTarget::Body,
+            target: PriceScaleInputTarget::Body,
             coordinate: start,
         }) {
             return false;
