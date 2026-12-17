@@ -24,7 +24,9 @@ const CROSSHAIR_WIDTH: f64 = 1.0;
 pub(crate) struct ChartCrosshairState {
     state: CrosshairState,
     plot_bounds: Option<PlotBounds>,
+    secondary_plot_bounds: Option<PlotBounds>,
     domain: Option<SharedTimeDomain>,
+    price_visible: bool,
 }
 
 impl ChartCrosshairState {
@@ -34,7 +36,19 @@ impl ChartCrosshairState {
         self.domain = Some(domain.clone());
     }
 
-    /// Resolves a pointer position to an exact shared time point and raw price.
+    /// Adds another pane to the shared horizontal crosshair hit region.
+    pub(crate) fn update_secondary_geometry(&mut self, plot_bounds: PlotBounds) {
+        self.secondary_plot_bounds = Some(plot_bounds);
+    }
+
+    /// Returns the raw price only while the pointer is inside the price pane.
+    pub(crate) fn price_location(&self) -> Option<FiniteValue> {
+        self.price_visible
+            .then(|| self.state.location())
+            .flatten()
+            .map(|location| location.price())
+    }
+    /// Resolves shared time in every pane and a raw price only in the main pane.
     ///
     /// The method does not mutate the viewport, scale, or domain. Invalid or
     /// out-of-plot positions clear the active location.
@@ -45,39 +59,73 @@ impl ChartCrosshairState {
         viewport: &HorizontalViewport,
         price_scale: &PriceScale,
     ) -> bool {
-        let Some(bounds) = self.plot_bounds else {
+        let Some(price_bounds) = self.plot_bounds else {
+            self.price_visible = false;
             return self.state.clear();
         };
-        if !bounds.contains(x, y) {
+        let on_price_pane = price_bounds.contains(x, y);
+        let bounds = if on_price_pane {
+            price_bounds
+        } else if let Some(secondary) = self
+            .secondary_plot_bounds
+            .filter(|bounds| bounds.contains(x, y))
+        {
+            secondary
+        } else {
+            self.price_visible = false;
             return self.state.clear();
-        }
+        };
         let Some(domain) = self.domain.as_ref() else {
+            self.price_visible = false;
             return self.state.clear();
         };
 
         let Ok(horizontal_coordinate) = ScreenCoordinate::new(x - bounds.x) else {
-            return self.state.clear();
-        };
-        let Ok(vertical_coordinate) = PriceCoordinate::new(y - bounds.y) else {
+            self.price_visible = false;
             return self.state.clear();
         };
         let Ok(time_scale) = TimeScale::new(domain, viewport) else {
+            self.price_visible = false;
             return self.state.clear();
         };
         let Ok(Some(logical_index)) = time_scale.coordinate_to_logical(horizontal_coordinate)
         else {
+            self.price_visible = false;
             return self.state.clear();
         };
         let Some(horizontal) = CrosshairPosition::at(logical_index, domain) else {
+            self.price_visible = false;
             return self.state.clear();
         };
-        let Ok(price) =
-            price_scale.coordinate_to_price(vertical_coordinate, &PriceTransform::normal())
-        else {
-            return self.state.clear();
-        };
-        let Ok(price) = FiniteValue::new(price) else {
-            return self.state.clear();
+
+        let price = if on_price_pane {
+            let Ok(vertical_coordinate) = PriceCoordinate::new(y - bounds.y) else {
+                self.price_visible = false;
+                return self.state.clear();
+            };
+            let Ok(price) =
+                price_scale.coordinate_to_price(vertical_coordinate, &PriceTransform::normal())
+            else {
+                self.price_visible = false;
+                return self.state.clear();
+            };
+            let Ok(price) = FiniteValue::new(price) else {
+                self.price_visible = false;
+                return self.state.clear();
+            };
+            self.price_visible = true;
+            price
+        } else {
+            self.price_visible = false;
+            match self.state.location() {
+                Some(location) => location.price(),
+                None => {
+                    let Ok(price) = FiniteValue::new(0.0) else {
+                        return self.state.clear();
+                    };
+                    price
+                }
+            }
         };
 
         self.state.update(CrosshairLocation::new(horizontal, price))
@@ -90,6 +138,7 @@ impl ChartCrosshairState {
 
     /// Clears the active crosshair without changing its mode.
     pub(crate) fn clear(&mut self) -> bool {
+        self.price_visible = false;
         self.state.clear()
     }
 
@@ -122,7 +171,8 @@ impl ChartCrosshairState {
         let Ok(horizontal) = Stroke::new(CROSSHAIR_COLOR, CROSSHAIR_WIDTH) else {
             return;
         };
-        let Ok(style) = CrosshairSceneStyle::new(Some(vertical), Some(horizontal)) else {
+        let horizontal = self.price_visible.then_some(horizontal);
+        let Ok(style) = CrosshairSceneStyle::new(Some(vertical), horizontal) else {
             return;
         };
         let _ = CrosshairSceneBuilder::append(scene, pane, x, y, style, CROSSHAIR_LAYER);
@@ -258,5 +308,38 @@ mod tests {
         assert_eq!(viewport, original_viewport);
         assert_eq!(price_scale, original_scale);
         assert_eq!(state.location(), None);
+    }
+
+    #[test]
+    fn pointer_over_secondary_pane_updates_shared_time_without_price_coordinate() {
+        let (mut state, _, viewport, price_scale, pane, bounds) = setup();
+        let secondary = PlotBounds {
+            x: bounds.x,
+            y: bounds.y + bounds.height + 12.0,
+            width: bounds.width,
+            height: 90.0,
+        };
+        state.update_secondary_geometry(secondary);
+        let x = bounds.x
+            + viewport
+                .transform()
+                .logical_to_screen(LogicalCoordinate::from_index(LogicalIndex::new(4)).unwrap())
+                .unwrap()
+                .get();
+
+        assert!(state.update_pointer(x, secondary.y + 40.0, &viewport, &price_scale));
+        assert_eq!(
+            state.location().unwrap().horizontal().logical_index(),
+            LogicalIndex::new(4)
+        );
+        assert_eq!(state.price_location(), None);
+
+        let mut scene = RenderScene::new();
+        state.append_scene(&mut scene, &pane, &viewport, &price_scale);
+        assert_eq!(scene.commands().len(), 1);
+        assert!(matches!(
+            scene.commands()[0].primitive(),
+            candela_chart::render::Primitive::Line { .. }
+        ));
     }
 }
