@@ -346,6 +346,12 @@ fn build_demo_scene_with_text_measure(
         width: rsi_pane.plot().width(),
         height: rsi_pane.plot().height(),
     };
+    if !state
+        .price_scale
+        .update_secondary_geometry(Some(rsi_plot_bounds), state.viewport)
+    {
+        return scene;
+    }
     state.crosshair.update_secondary_geometry(rsi_plot_bounds);
 
     let Ok(bullish_wick) = Stroke::new(Color::rgba(34, 197, 94, 255), 1.0) else {
