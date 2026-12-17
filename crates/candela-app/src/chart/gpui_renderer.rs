@@ -48,40 +48,50 @@ fn paint_scene(
     Ok(())
 }
 
-enum PreparedCommand<'a> {
-    Paths(Vec<(PathBuilder, Color)>),
-    Text {
-        origin: Point,
-        content: &'a str,
-        size: f64,
-        color: Color,
-    },
+// A primitive contributes at most a fill path followed by its stroke path.
+struct PreparedPaths {
+    first: Option<(PathBuilder, Color)>,
+    second: Option<(PathBuilder, Color)>,
 }
 
-fn prepare_command(command: &SceneCommand, origin: GpuiPoint<Pixels>) -> PreparedCommand<'_> {
+impl PreparedPaths {
+    fn new(first: Option<(PathBuilder, Color)>, second: Option<(PathBuilder, Color)>) -> Self {
+        Self { first, second }
+    }
+
+    fn single(builder: PathBuilder, color: Color) -> Self {
+        Self::new(Some((builder, color)), None)
+    }
+
+    fn into_paths(self) -> impl Iterator<Item = (PathBuilder, Color)> {
+        [self.first, self.second].into_iter().flatten()
+    }
+}
+
+fn prepare_paths(command: &SceneCommand, origin: GpuiPoint<Pixels>) -> Option<PreparedPaths> {
     match command.primitive() {
         Primitive::Rectangle {
             bounds,
             fill,
             stroke,
         } => {
-            let mut paths = Vec::with_capacity(2);
-            if let Some(fill) = fill {
-                paths.push((rectangle_path(*bounds, origin), *fill));
-            }
-            if let Some(stroke) = stroke {
-                paths.push((
-                    apply_stroke(rectangle_path(*bounds, origin), *stroke),
+            let fill_path = fill.map(|color| (rectangle_path(*bounds, origin), color));
+            let stroke_path = stroke.map(|stroke| {
+                (
+                    apply_stroke(rectangle_path(*bounds, origin), stroke),
                     stroke.color(),
-                ));
-            }
-            PreparedCommand::Paths(paths)
+                )
+            });
+            Some(PreparedPaths::new(fill_path, stroke_path))
         }
         Primitive::Line { from, to, stroke } => {
             let mut builder = PathBuilder::stroke(px(stroke.width() as f32));
             builder.move_to(to_gpui_point(*from, origin));
             builder.line_to(to_gpui_point(*to, origin));
-            PreparedCommand::Paths(vec![(apply_stroke(builder, *stroke), stroke.color())])
+            Some(PreparedPaths::single(
+                apply_stroke(builder, *stroke),
+                stroke.color(),
+            ))
         }
         Primitive::Polyline { points, stroke } => {
             let mut builder = PathBuilder::stroke(px(stroke.width() as f32));
@@ -91,65 +101,40 @@ fn prepare_command(command: &SceneCommand, origin: GpuiPoint<Pixels>) -> Prepare
                     builder.line_to(to_gpui_point(*point, origin));
                 }
             }
-            PreparedCommand::Paths(vec![(apply_stroke(builder, *stroke), stroke.color())])
+            Some(PreparedPaths::single(
+                apply_stroke(builder, *stroke),
+                stroke.color(),
+            ))
         }
         Primitive::Polygon {
             points,
             fill,
             stroke,
-        } => {
-            let gpui_points = points
-                .iter()
-                .map(|p| to_gpui_point(*p, origin))
-                .collect::<Vec<_>>();
-            let mut paths = Vec::with_capacity(2);
-            if let Some(fill) = fill {
-                let mut builder = PathBuilder::fill();
-                builder.add_polygon(&gpui_points, true);
-                paths.push((builder, *fill));
-            }
-            if let Some(stroke) = stroke {
-                let mut builder = PathBuilder::stroke(px(stroke.width() as f32));
-                builder.add_polygon(&gpui_points, true);
-                paths.push((apply_stroke(builder, *stroke), stroke.color()));
-            }
-            PreparedCommand::Paths(paths)
-        }
+        } => Some(polygon_paths(points, origin, *fill, *stroke)),
         Primitive::Circle {
             center,
             radius,
             fill,
             stroke,
         } => {
-            let mut paths = Vec::with_capacity(2);
-            if let Some(fill) = fill {
-                paths.push((
+            let fill_path = fill.map(|color| {
+                (
                     circle_path(*center, *radius, origin, PathBuilder::fill()),
-                    *fill,
-                ));
-            }
-            if let Some(stroke) = stroke {
+                    color,
+                )
+            });
+            let stroke_path = stroke.map(|stroke| {
                 let builder = circle_path(
                     *center,
                     *radius,
                     origin,
                     PathBuilder::stroke(px(stroke.width() as f32)),
                 );
-                paths.push((apply_stroke(builder, *stroke), stroke.color()));
-            }
-            PreparedCommand::Paths(paths)
+                (apply_stroke(builder, stroke), stroke.color())
+            });
+            Some(PreparedPaths::new(fill_path, stroke_path))
         }
-        Primitive::Text {
-            origin,
-            content,
-            size,
-            color,
-        } => PreparedCommand::Text {
-            origin: *origin,
-            content,
-            size: *size,
-            color: *color,
-        },
+        Primitive::Text { .. } => None,
     }
 }
 
@@ -159,20 +144,29 @@ fn paint_command(
     window: &mut Window,
     cx: &mut App,
 ) -> Result<()> {
-    match prepare_command(command, canvas_origin) {
-        PreparedCommand::Paths(paths) => {
-            for (builder, color) in paths {
-                paint_path(builder, color, window)?;
-            }
-        }
-        PreparedCommand::Text {
-            origin: text_origin,
+    if let Primitive::Text {
+        origin: text_origin,
+        content,
+        size,
+        color,
+    } = command.primitive()
+    {
+        return paint_text(
+            *text_origin,
             content,
-            size,
-            color,
-        } => {
-            paint_text(text_origin, content, size, color, canvas_origin, window, cx)?;
-        }
+            *size,
+            *color,
+            canvas_origin,
+            window,
+            cx,
+        );
+    }
+
+    let Some(paths) = prepare_paths(command, canvas_origin) else {
+        return Err(anyhow!("chart shape did not produce prepared paths"));
+    };
+    for (builder, color) in paths.into_paths() {
+        paint_path(builder, color, window)?;
     }
     Ok(())
 }
@@ -204,6 +198,49 @@ fn rectangle_path(bounds: Rect, origin: GpuiPoint<Pixels>) -> PathBuilder {
     builder.line_to(bottom_left);
     builder.close();
     builder
+}
+
+fn polygon_paths(
+    points: &[Point],
+    origin: GpuiPoint<Pixels>,
+    fill: Option<Color>,
+    stroke: Option<Stroke>,
+) -> PreparedPaths {
+    let mut fill_builder = fill.map(|_| PathBuilder::fill());
+    let mut stroke_builder = stroke.map(|stroke| PathBuilder::stroke(px(stroke.width() as f32)));
+
+    if let Some(first) = points.first() {
+        let first = to_gpui_point(*first, origin);
+        if let Some(builder) = &mut fill_builder {
+            builder.move_to(first);
+        }
+        if let Some(builder) = &mut stroke_builder {
+            builder.move_to(first);
+        }
+
+        for point in &points[1..] {
+            let point = to_gpui_point(*point, origin);
+            if let Some(builder) = &mut fill_builder {
+                builder.line_to(point);
+            }
+            if let Some(builder) = &mut stroke_builder {
+                builder.line_to(point);
+            }
+        }
+
+        if let Some(builder) = &mut fill_builder {
+            builder.close();
+        }
+        if let Some(builder) = &mut stroke_builder {
+            builder.close();
+        }
+    }
+
+    let fill_path = fill_builder.zip(fill);
+    let stroke_path = stroke_builder
+        .zip(stroke)
+        .map(|(builder, stroke)| (apply_stroke(builder, stroke), stroke.color()));
+    PreparedPaths::new(fill_path, stroke_path)
 }
 
 fn circle_path(
@@ -375,32 +412,23 @@ mod tests {
         ];
 
         for (primitive, expected_paths) in cases {
-            match prepare_command(&command(primitive), origin) {
-                PreparedCommand::Paths(paths) => {
-                    assert_eq!(paths.len(), expected_paths);
-                    for (builder, _) in paths {
-                        builder.build().unwrap();
-                    }
-                }
-                PreparedCommand::Text { .. } => panic!("shape primitive dispatched as text"),
+            let paths = prepare_paths(&command(primitive), origin)
+                .expect("shape primitive produces prepared paths");
+            let mut path_count = 0;
+            for (builder, _) in paths.into_paths() {
+                builder.build().unwrap();
+                path_count += 1;
             }
+            assert_eq!(path_count, expected_paths);
         }
 
-        match prepare_command(
-            &command(Primitive::Text {
-                origin: a,
-                content: "label".into(),
-                size: 12.0,
-                color,
-            }),
-            origin,
-        ) {
-            PreparedCommand::Text { content, size, .. } => {
-                assert_eq!(content, "label");
-                assert_eq!(size, 12.0);
-            }
-            PreparedCommand::Paths(_) => panic!("text primitive dispatched as a path"),
-        }
+        let text = command(Primitive::Text {
+            origin: a,
+            content: "label".into(),
+            size: 12.0,
+            color,
+        });
+        assert!(prepare_paths(&text, origin).is_none());
     }
 
     #[test]
@@ -421,24 +449,78 @@ mod tests {
         line.build().unwrap();
 
         let mut polyline = PathBuilder::stroke(px(1.0));
-        polyline.add_polygon(
-            &[a, b, c]
-                .iter()
-                .map(|p| to_gpui_point(*p, origin))
-                .collect::<Vec<_>>(),
-            false,
-        );
+        polyline.move_to(to_gpui_point(a, origin));
+        polyline.line_to(to_gpui_point(b, origin));
+        polyline.line_to(to_gpui_point(c, origin));
         polyline.build().unwrap();
 
-        let mut polygon = PathBuilder::fill();
-        polygon.add_polygon(
-            &[a, b, c]
-                .iter()
-                .map(|p| to_gpui_point(*p, origin))
-                .collect::<Vec<_>>(),
-            true,
+        let polygon = polygon_paths(
+            &[a, b, c],
+            origin,
+            Some(Color::rgba(10, 20, 30, 255)),
+            Some(Stroke::new(Color::rgba(40, 50, 60, 255), 1.0).unwrap()),
         );
-        polygon.build().unwrap();
+        for (builder, _) in polygon.into_paths() {
+            builder.build().unwrap();
+        }
+    }
+
+    #[test]
+    fn prepared_paths_use_fixed_capacity_and_preserve_path_order() {
+        let fill_color = Color::rgba(10, 20, 30, 255);
+        let stroke_color = Color::rgba(40, 50, 60, 255);
+        let first = PathBuilder::fill();
+        let second = PathBuilder::stroke(px(1.0));
+        let paths = PreparedPaths::new(Some((first, fill_color)), Some((second, stroke_color)));
+
+        let mut prepared = paths.into_paths();
+        assert_eq!(prepared.next().map(|(_, color)| color), Some(fill_color));
+        assert_eq!(prepared.next().map(|(_, color)| color), Some(stroke_color));
+        assert!(prepared.next().is_none());
+        assert_eq!(PreparedPaths::new(None, None).into_paths().count(), 0);
+        assert_eq!(
+            PreparedPaths::single(PathBuilder::fill(), fill_color)
+                .into_paths()
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn prepare_paths_supports_optional_fill_and_stroke_independently() {
+        let (origin_point, _, _) = point_pair();
+        let bounds = Rect::new(origin_point, 10.0, 6.0).unwrap();
+        let fill = Color::rgba(10, 20, 30, 255);
+        let stroke = Stroke::new(Color::rgba(40, 50, 60, 255), 1.0).unwrap();
+
+        let cases = [(Some(fill), None, 1), (None, Some(stroke), 1)];
+
+        for (fill, stroke, expected_paths) in cases {
+            let command = command(Primitive::Rectangle {
+                bounds,
+                fill,
+                stroke,
+            });
+            let paths = prepare_paths(&command, point(px(0.0), px(0.0)))
+                .expect("rectangle produces a path collection");
+            assert_eq!(paths.into_paths().count(), expected_paths);
+        }
+    }
+
+    #[test]
+    fn polygon_paths_handle_empty_and_populated_geometry() {
+        let origin = point(px(0.0), px(0.0));
+        let fill = Color::rgba(10, 20, 30, 255);
+        let stroke = Stroke::new(Color::rgba(40, 50, 60, 255), 1.0).unwrap();
+
+        let empty = polygon_paths(&[], origin, Some(fill), Some(stroke));
+        assert_eq!(empty.into_paths().count(), 2);
+
+        let (a, b, c) = point_pair();
+        let populated = polygon_paths(&[a, b, c], origin, Some(fill), Some(stroke));
+        for (builder, _) in populated.into_paths() {
+            builder.build().unwrap();
+        }
     }
 
     #[test]
@@ -469,8 +551,8 @@ mod tests {
             to: Point::new(1.0, 1.0).unwrap(),
             stroke,
         });
-        let prepared = prepare_command(&line_command, origin);
-        assert!(matches!(prepared, PreparedCommand::Paths(paths) if paths.len() == 1));
+        let prepared = prepare_paths(&line_command, origin).expect("line produces one path");
+        assert_eq!(prepared.into_paths().count(), 1);
     }
 
     #[test]
