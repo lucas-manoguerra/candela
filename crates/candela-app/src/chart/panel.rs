@@ -1,6 +1,9 @@
 //! First app-owned chart workspace panel.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use candela_chart::{
     layout::LayoutOptions,
@@ -27,6 +30,21 @@ use super::{
 
 pub(crate) const CHART_PANEL: &str = "CandelaChartWorkspace";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ChartAxisVisibility {
+    price: bool,
+    time: bool,
+}
+
+impl Default for ChartAxisVisibility {
+    fn default() -> Self {
+        Self {
+            price: true,
+            time: true,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct PaneResizeDrag {
     start_y: f64,
@@ -40,6 +58,7 @@ pub(crate) struct ChartWorkspacePanel {
     price_scale_state: Rc<RefCell<ChartPriceScaleState>>,
     crosshair_state: Rc<RefCell<ChartCrosshairState>>,
     chart_data: Rc<RefCell<Option<ChartWorkspaceData>>>,
+    axis_visibility: Rc<Cell<ChartAxisVisibility>>,
     pane_resize_drag: Option<PaneResizeDrag>,
 }
 
@@ -58,6 +77,7 @@ impl ChartWorkspacePanel {
             price_scale_state: Rc::new(RefCell::new(ChartPriceScaleState::default())),
             crosshair_state: Rc::new(RefCell::new(ChartCrosshairState::default())),
             chart_data: Rc::new(RefCell::new(chart_data)),
+            axis_visibility: Rc::new(Cell::new(ChartAxisVisibility::default())),
             pane_resize_drag: None,
         }
     }
@@ -106,6 +126,8 @@ impl Render for ChartWorkspacePanel {
                 )
             })
             .unwrap_or((false, false));
+        let axis_visibility = self.axis_visibility.get();
+        let axis_visibility_state = Rc::clone(&self.axis_visibility);
         let viewport_state = Rc::clone(&self.viewport_state);
         let price_scale_state = Rc::clone(&self.price_scale_state);
         let crosshair_state = Rc::clone(&self.crosshair_state);
@@ -120,11 +142,11 @@ impl Render for ChartWorkspacePanel {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().text_sm().child(series_label))
+                    .child(div().text_xs().child(series_label))
                     .child(
                         div()
                             .text_xs()
-                            .child(if ohlc_visible { "● Precio" } else { "○ Precio" })
+                            .child(if ohlc_visible { "Precio" } else { "Precio oculto" })
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _: &MouseDownEvent, _, cx| {
@@ -143,23 +165,51 @@ impl Render for ChartWorkspacePanel {
                     .child(
                         div()
                             .text_xs()
-                            .child(
-                div()
-                    .text_xs()
-                    .child(if auto_scale_enabled { "Auto" } else { "Restablecer escala" })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            let mut chart = this.chart_data.borrow_mut();
-                            let Some(data) = chart.as_mut() else { return };
-                            match data.reset_price_scale_auto_scale() {
-                                Ok(()) => cx.notify(),
-                                Err(error) => tracing::warn!(%error, "failed to reset price autoscaling"),
-                            }
-                        }),
-                    ),
-            )
-            .child(if rsi_visible { "● RSI 14" } else { "○ RSI 14" })
+                            .child(if auto_scale_enabled { "Auto" } else { "Restablecer escala" })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    let mut chart = this.chart_data.borrow_mut();
+                                    let Some(data) = chart.as_mut() else { return };
+                                    match data.reset_price_scale_auto_scale() {
+                                        Ok(()) => cx.notify(),
+                                        Err(error) => tracing::warn!(%error, "failed to reset price autoscaling"),
+                                    }
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(if axis_visibility.price { "Eje precio: ON" } else { "Eje precio: OFF" })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    let mut visibility = this.axis_visibility.get();
+                                    visibility.price = !visibility.price;
+                                    this.axis_visibility.set(visibility);
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(if axis_visibility.time { "Eje tiempo: ON" } else { "Eje tiempo: OFF" })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    let mut visibility = this.axis_visibility.get();
+                                    visibility.time = !visibility.time;
+                                    this.axis_visibility.set(visibility);
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(if rsi_visible { "RSI 14" } else { "RSI 14 oculto" })
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _: &MouseDownEvent, _, cx| {
@@ -174,7 +224,7 @@ impl Render for ChartWorkspacePanel {
                                     }
                                 }),
                             ),
-                    )
+                    ),
             )
             .child(div().flex_1().min_h_0().child(gpui_renderer::render_scene(
                 move |bounds, window, _cx| {
@@ -197,6 +247,7 @@ impl Render for ChartWorkspacePanel {
                             viewport: &mut state,
                             price_scale: &mut price_state,
                             crosshair: &mut crosshair,
+                            axis_visibility: axis_visibility_state.get(),
                         },
                         |content, size| {
                             gpui_renderer::measure_text_width(content, size, window).ok()
@@ -334,6 +385,7 @@ struct ChartSceneState<'a> {
     viewport: &'a mut ChartViewportState,
     price_scale: &'a mut ChartPriceScaleState,
     crosshair: &'a mut ChartCrosshairState,
+    axis_visibility: ChartAxisVisibility,
 }
 
 #[cfg(test)]
@@ -361,6 +413,7 @@ fn build_demo_scene(
             viewport: viewport_state,
             price_scale: price_scale_state,
             crosshair: crosshair_state,
+            axis_visibility: ChartAxisVisibility::default(),
         },
         |content, size| Some(content.chars().count() as f64 * size * 0.6),
     )
@@ -400,6 +453,9 @@ fn build_demo_scene_with_text_measure(
     let Ok(layout_options) = LayoutOptions::new(48.0, 24.0, 6.0) else {
         return scene;
     };
+    let layout_options = layout_options
+        .with_price_axis_visible(state.axis_visibility.price)
+        .with_time_axis_visible(state.axis_visibility.time);
     let Ok(layout) = state.data.compute_layout(width, height, layout_options) else {
         return scene;
     };
@@ -597,15 +653,25 @@ fn build_demo_scene_with_text_measure(
         {
             let price_location =
                 candela_chart::interaction::CrosshairLocation::new(location.horizontal(), price);
-            crosshair_price_marker::append(
+            if state.axis_visibility.price {
+                crosshair_price_marker::append(
+                    &mut scene,
+                    price_pane,
+                    price_location,
+                    &value_scale,
+                    &mut measure_text,
+                );
+            }
+        }
+        if state.axis_visibility.time {
+            crosshair_time_marker::append(
                 &mut scene,
-                price_pane,
-                price_location,
-                &value_scale,
+                &layout,
+                location,
+                &viewport,
                 &mut measure_text,
             );
         }
-        crosshair_time_marker::append(&mut scene, &layout, location, &viewport, &mut measure_text);
     }
     scene
 }
@@ -623,6 +689,30 @@ mod demo_scene_tests {
             &mut ChartViewportState::default(),
             &mut ChartPriceScaleState::default(),
             &mut ChartCrosshairState::default(),
+        )
+    }
+
+    fn build_scene_with_axis_visibility(
+        width: f64,
+        height: f64,
+        axis_visibility: ChartAxisVisibility,
+    ) -> RenderScene {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        build_demo_scene_with_text_measure(
+            CanvasGeometry {
+                width,
+                height,
+                origin_x: 0.0,
+                origin_y: 0.0,
+            },
+            &mut ChartSceneState {
+                data: &mut data,
+                viewport: &mut ChartViewportState::default(),
+                price_scale: &mut ChartPriceScaleState::default(),
+                crosshair: &mut ChartCrosshairState::default(),
+                axis_visibility,
+            },
+            |content, size| Some(content.chars().count() as f64 * size * 0.5),
         )
     }
 
@@ -644,6 +734,7 @@ mod demo_scene_tests {
                 viewport,
                 price_scale,
                 crosshair,
+                axis_visibility: ChartAxisVisibility::default(),
             },
             |content, size| Some(content.chars().count() as f64 * size * 0.5),
         )
@@ -723,9 +814,8 @@ mod demo_scene_tests {
     fn demo_series_label_identifies_the_domain_fixture_as_non_live() {
         let data = ChartWorkspaceData::new_demo().unwrap();
         let label = data.label();
-
-        assert!(label.contains("Datos de demostración"));
-        assert!(label.contains("no representa precios en vivo"));
+        assert!(label.contains("DEMO"));
+        assert!(label.contains("no son precios reales"));
         assert!(label.contains("DEMO-USD"));
         assert!(label.contains("1 día"));
     }
@@ -860,6 +950,97 @@ mod demo_scene_tests {
                 > 2,
             "the price axis should contribute formatted numeric labels"
         );
+    }
+
+    #[test]
+    fn price_and_time_axes_can_be_hidden_independently_without_losing_plot_space() {
+        let price_hidden = build_scene_with_axis_visibility(
+            720.0,
+            420.0,
+            ChartAxisVisibility {
+                price: false,
+                time: true,
+            },
+        );
+        let price_hidden_labels = price_hidden
+            .commands()
+            .iter()
+            .filter_map(|command| match command.primitive() {
+                candela_chart::render::Primitive::Text { content, .. } => Some(content.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            !price_hidden_labels
+                .iter()
+                .any(|label| label.ends_with(".00"))
+        );
+        assert!(
+            price_hidden_labels
+                .iter()
+                .any(|label| label.starts_with("2025-"))
+        );
+        assert!(price_hidden_labels.contains(&"RSI 14"));
+        assert!(price_hidden.commands().iter().any(|command| {
+            matches!(
+                command.primitive(),
+                candela_chart::render::Primitive::Line { .. }
+            )
+        }));
+
+        let time_hidden = build_scene_with_axis_visibility(
+            720.0,
+            420.0,
+            ChartAxisVisibility {
+                price: true,
+                time: false,
+            },
+        );
+        let time_hidden_labels = time_hidden
+            .commands()
+            .iter()
+            .filter_map(|command| match command.primitive() {
+                candela_chart::render::Primitive::Text { content, .. } => Some(content.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            time_hidden_labels
+                .iter()
+                .any(|label| label.ends_with(".00"))
+        );
+        assert!(
+            !time_hidden_labels
+                .iter()
+                .any(|label| label.starts_with("2025-"))
+        );
+        assert!(time_hidden_labels.contains(&"RSI 14"));
+
+        let default_options = LayoutOptions::new(48.0, 24.0, 6.0).unwrap();
+        let price_hidden_options = default_options.with_price_axis_visible(false);
+        let time_hidden_options = default_options.with_time_axis_visible(false);
+        let data = ChartWorkspaceData::new_demo().unwrap();
+        let default_layout = data.compute_layout(720.0, 420.0, default_options).unwrap();
+        let price_hidden_layout = data
+            .compute_layout(720.0, 420.0, price_hidden_options)
+            .unwrap();
+        let time_hidden_layout = data
+            .compute_layout(720.0, 420.0, time_hidden_options)
+            .unwrap();
+
+        assert!(
+            price_hidden_layout.panes()[0].plot().width()
+                > default_layout.panes()[0].plot().width()
+        );
+        assert_eq!(
+            price_hidden_layout.time_axis().height(),
+            default_layout.time_axis().height()
+        );
+        assert_eq!(
+            time_hidden_layout.panes()[0].plot().width(),
+            default_layout.panes()[0].plot().width()
+        );
+        assert_eq!(time_hidden_layout.time_axis().height(), 0.0);
     }
 
     #[test]

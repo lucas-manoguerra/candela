@@ -87,22 +87,25 @@ pub(crate) fn append_chart_axes(
     let baseline =
         Stroke::new(Color::rgba(90, 102, 119, 150), 1.0).map_err(|error| anyhow!(error))?;
     let tick = Stroke::new(axis_color, 1.0).map_err(|error| anyhow!(error))?;
-    let price_style =
-        PriceAxisSceneStyle::new(baseline, tick, text_color, AXIS_FONT_SIZE, 4.0, 5.0)
-            .map_err(|error| anyhow!(error))?;
-    PriceAxisSceneBuilder::append(
-        scene,
-        PriceAxisSceneInput::new(
-            price_pane,
-            &price_ticks,
-            &price_labels,
-            &price_texts,
-            &price_widths,
-        ),
-        price_style,
-        AXIS_LAYER,
-    )
-    .map_err(|error| anyhow!(error))?;
+    if price_pane.price_axis().width() > 0.0 {
+        let price_style =
+            PriceAxisSceneStyle::new(baseline, tick, text_color, AXIS_FONT_SIZE, 4.0, 5.0)
+                .map_err(|error| anyhow!(error))?;
+
+        PriceAxisSceneBuilder::append(
+            scene,
+            PriceAxisSceneInput::new(
+                price_pane,
+                &price_ticks,
+                &price_labels,
+                &price_texts,
+                &price_widths,
+            ),
+            price_style,
+            AXIS_LAYER,
+        )
+        .map_err(|error| anyhow!(error))?;
+    }
 
     let rsi_ticks = if let Some(range) = rsi_price_range {
         let rsi_scale = PriceScale::new(
@@ -146,15 +149,19 @@ pub(crate) fn append_chart_axes(
                     .unwrap_or(AXIS_FONT_SIZE * text.len() as f64 * 0.58)
             })
             .collect::<Vec<_>>();
-        let style = PriceAxisSceneStyle::new(baseline, tick, text_color, AXIS_FONT_SIZE, 4.0, 5.0)
+        if rsi_pane.price_axis().width() > 0.0 {
+            let style =
+                PriceAxisSceneStyle::new(baseline, tick, text_color, AXIS_FONT_SIZE, 4.0, 5.0)
+                    .map_err(|error| anyhow!(error))?;
+
+            PriceAxisSceneBuilder::append(
+                scene,
+                PriceAxisSceneInput::new(rsi_pane, &marks, &labels, &texts, &widths),
+                style,
+                AXIS_LAYER,
+            )
             .map_err(|error| anyhow!(error))?;
-        PriceAxisSceneBuilder::append(
-            scene,
-            PriceAxisSceneInput::new(rsi_pane, &marks, &labels, &texts, &widths),
-            style,
-            AXIS_LAYER,
-        )
-        .map_err(|error| anyhow!(error))?;
+        }
         marks
     } else {
         Vec::new()
@@ -245,15 +252,17 @@ pub(crate) fn append_chart_axes(
         Stroke::new(Color::rgba(100, 112, 128, 42), 1.0).map_err(|error| anyhow!(error))?;
     GridBuilder::append(scene, layout, &pane_grid, grid_stroke, GRID_LAYER)
         .map_err(|error| anyhow!(error))?;
-    TimeAxisSceneBuilder::append(
-        scene,
-        layout,
-        &time_ticks,
-        &time_labels,
-        &time_texts,
-        time_style,
-        AXIS_LAYER,
-    )
-    .map_err(|error| anyhow!(error))?;
+    if layout.time_axis().height() > 0.0 {
+        TimeAxisSceneBuilder::append(
+            scene,
+            layout,
+            &time_ticks,
+            &time_labels,
+            &time_texts,
+            time_style,
+            AXIS_LAYER,
+        )
+        .map_err(|error| anyhow!(error))?;
+    }
     Ok(())
 }
