@@ -125,6 +125,31 @@ impl ChartViewportState {
         true
     }
 
+    /// Zooms around the horizontal center of the current plot.
+    pub(crate) fn zoom_center(&mut self, factor: f64) -> bool {
+        let Some(bounds) = self.plot_bounds else {
+            return false;
+        };
+        let Some(viewport) = self.viewport.as_mut() else {
+            return false;
+        };
+        let Ok(anchor) = ScreenCoordinate::new(bounds.width / 2.0) else {
+            return false;
+        };
+        viewport.zoom_about(anchor, factor).is_ok()
+    }
+
+    /// Restores the complete available time domain with the standard right margin.
+    pub(crate) fn fit_content(&mut self) -> bool {
+        let Some(viewport) = self.viewport.as_mut() else {
+            return false;
+        };
+        let last_index = viewport.base_index();
+        viewport
+            .fit_content(last_index, INITIAL_RIGHT_MARGIN_BARS)
+            .is_ok()
+    }
+
     pub(crate) fn viewport(&self) -> Option<HorizontalViewport> {
         self.viewport
     }
@@ -346,6 +371,30 @@ mod tests {
             after_pan.bar_spacing(),
             state.viewport().unwrap().bar_spacing()
         );
+    }
+
+    #[test]
+    fn center_zoom_changes_spacing_without_losing_the_plot_anchor() {
+        let mut state = state();
+        let before = state.viewport().unwrap().bar_spacing();
+        assert!(state.zoom_center(1.25));
+        assert!(state.viewport().unwrap().bar_spacing() > before);
+        assert!(state.zoom_center(0.8));
+        let after = state.viewport().unwrap().bar_spacing();
+        close(before, after);
+    }
+
+    #[test]
+    fn fit_content_restores_the_full_domain_after_zoom_and_pan() {
+        let mut state = state();
+        assert!(state.zoom_center(2.0));
+        assert!(state.pan_by_pixels(90.0));
+        assert!(state.fit_content());
+        let viewport = state.viewport().unwrap();
+        let range = viewport.visible_range().unwrap();
+        assert!(range.from().get() <= 0.0);
+        assert!(range.to().get() >= viewport.base_index().get() as f64);
+        assert!(viewport.right_offset() >= 0.0);
     }
 
     #[test]
