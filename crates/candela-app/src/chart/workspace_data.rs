@@ -666,6 +666,41 @@ mod tests {
     }
 
     #[test]
+    fn journal_overflow_rebuilds_renderer_projections_from_authoritative_model_state() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let latest_time = data.ohlc_series().latest().unwrap().time();
+
+        for update in 0..300 {
+            let close = 70.0 + f64::from(update % 11);
+            let replacement = Observation::value(
+                latest_time,
+                Ohlc::new(close - 1.0, close + 2.0, close - 3.0, close).unwrap(),
+            )
+            .unwrap();
+            data.chart
+                .update_ohlc(data.ohlc_series, replacement)
+                .unwrap();
+        }
+
+        let batch = data.chart.data_changes_since(data.rendered_data_revision);
+        assert!(batch.history_truncated());
+
+        data.refresh_render_cache().unwrap();
+
+        let source = data
+            .chart
+            .data()
+            .ohlc_data(data.ohlc_series.series_id())
+            .unwrap();
+        let expected = project_relative_strength_index(source, RSI_PERIOD).unwrap();
+        assert_eq!(data.ohlc_series().observations(), source);
+        assert_eq!(data.rsi_series().observations(), expected.observations());
+        assert_eq!(data.ohlc_index_map().observation_count(), 30);
+        assert_eq!(data.rsi_index_map().observation_count(), 30);
+        assert_eq!(data.rendered_data_revision, data.chart.data_revision());
+    }
+
+    #[test]
     fn visibility_cursor_is_independent_from_data_and_keeps_series_identity() {
         let mut data = ChartWorkspaceData::new_demo().unwrap();
         let data_revision = data.chart.data_revision();
