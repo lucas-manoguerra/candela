@@ -108,6 +108,10 @@ impl ChartPriceScaleState {
         true
     }
 
+    pub(crate) fn has_active_drag(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub(crate) fn geometry_changed(
         &self,
         plot_bounds: PlotBounds,
