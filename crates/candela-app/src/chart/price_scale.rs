@@ -53,6 +53,7 @@ pub(crate) struct ChartPriceScaleState {
     plot_bounds: Option<PlotBounds>,
     axis_bounds: Option<PlotBounds>,
     secondary_plot_bounds: Option<PlotBounds>,
+    divider_geometry: Option<(f64, f64, f64)>,
     scale: Option<PriceScale>,
     drag: Option<DragState>,
 }
@@ -65,6 +66,7 @@ impl Default for ChartPriceScaleState {
             plot_bounds: None,
             axis_bounds: None,
             secondary_plot_bounds: None,
+            divider_geometry: None,
             scale: None,
             drag: None,
         }
@@ -126,6 +128,21 @@ impl ChartPriceScaleState {
 
     pub(crate) fn secondary_geometry_changed(&self, bounds: Option<PlotBounds>) -> bool {
         self.secondary_plot_bounds != bounds
+    }
+
+    pub(crate) fn update_divider_geometry(&mut self, upper: PlotBounds, lower: PlotBounds) -> bool {
+        if !valid_bounds(upper) || !valid_bounds(lower) {
+            return false;
+        }
+        let upper_bottom = upper.y + upper.height;
+        let lower_top = lower.y;
+        let geometry = ((upper_bottom + lower_top) * 0.5, upper.height, lower.height);
+        self.divider_geometry = Some(geometry);
+        true
+    }
+
+    pub(crate) fn divider_geometry(&self) -> Option<(f64, f64, f64)> {
+        self.divider_geometry
     }
 
     pub(crate) fn scale(&self) -> Option<PriceScale> {
