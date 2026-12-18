@@ -8,7 +8,7 @@ use std::{
 use candela_chart::{
     layout::LayoutOptions,
     render::{CandlePaint, CandlestickSceneBuilder, CandlestickStyle, Color, RenderScene, Stroke},
-    scale::{PriceCoordinate, PriceTransform},
+    scale::{PriceCoordinate, PriceTransform, ScreenCoordinate},
 };
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
@@ -204,14 +204,10 @@ impl Render for ChartWorkspacePanel {
                                 cx.notify();
                             })),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .child("Deshacer dibujo")
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                                if this.drawing_state.borrow_mut().undo() { cx.notify(); }
-                            })),
-                    )
+                    .child(div().text_xs().child(if drawing_tool == DrawingTool::TrendLine { "Trend line (active)" } else { "Trend line" }).on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { this.drawing_state.borrow_mut().set_tool(DrawingTool::TrendLine); cx.notify(); })))
+                    .child(div().text_xs().child(if drawing_tool == DrawingTool::Ray { "Ray (active)" } else { "Ray" }).on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { this.drawing_state.borrow_mut().set_tool(DrawingTool::Ray); cx.notify(); })))
+                    .child(div().text_xs().child(if drawing_tool == DrawingTool::Rectangle { "Rectangle (active)" } else { "Rectangle" }).on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { this.drawing_state.borrow_mut().set_tool(DrawingTool::Rectangle); cx.notify(); })))
+                    .child(div().text_xs().child("Deshacer dibujo").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().undo() { cx.notify(); } })))
                     .child(div().text_xs().child("Rehacer").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().redo() { cx.notify(); } })))
                     .child(div().text_xs().child("Eliminar seleccionado").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().remove_selected() { cx.notify(); } })))
                     .child(
@@ -337,6 +333,17 @@ impl Render for ChartWorkspacePanel {
                         && (y - divider_y).abs() <= 7.0 {
                         this.pane_resize_drag = Some(PaneResizeDrag { start_y: y, upper_height, lower_height });
                         cx.notify();
+                        return;
+                    }
+                    if matches!(this.drawing_state.borrow().tool(), DrawingTool::TrendLine | DrawingTool::Ray | DrawingTool::Rectangle) {
+                        let Some(bounds) = this.viewport_state.borrow().plot_bounds() else { return };
+                        if !bounds.contains(x, y) { return; }
+                        let (Some(scale), Some(viewport)) = (this.price_scale_state.borrow().scale(), this.viewport_state.borrow().viewport()) else { return; };
+                        let Ok(screen) = ScreenCoordinate::new(x - bounds.x) else { return; };
+                        let Ok(logical) = viewport.transform().screen_to_logical(screen) else { return; };
+                        let Ok(coordinate) = PriceCoordinate::new(y - bounds.y) else { return; };
+                        let Ok(price) = scale.coordinate_to_price(coordinate, &PriceTransform::normal()) else { return; };
+                        if let Some(anchor) = super::drawing_geometry::DrawingAnchor::new(logical.get(), price) { this.drawing_state.borrow_mut().place_geometric_anchor(anchor); cx.notify(); }
                         return;
                     }
                     if this.drawing_state.borrow().tool() == DrawingTool::HorizontalLine {
@@ -713,7 +720,7 @@ fn build_demo_scene_with_text_measure(
 
     state
         .drawings
-        .append_scene(&mut scene, price_pane, &value_scale);
+        .append_scene(&mut scene, price_pane, &value_scale, horizontal);
 
     let crosshair_index = state
         .crosshair

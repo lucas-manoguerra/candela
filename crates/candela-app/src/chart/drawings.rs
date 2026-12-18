@@ -3,7 +3,7 @@
 use candela_chart::{
     layout::PaneLayout,
     render::{Color, Point, Primitive, RenderScene, Stroke},
-    scale::{PriceScale, PriceTransform},
+    scale::{HorizontalScaleTransform, PriceScale, PriceTransform},
 };
 
 const DRAWING_LAYER: i32 = 40;
@@ -15,6 +15,9 @@ pub(crate) enum DrawingTool {
     #[default]
     Cursor,
     HorizontalLine,
+    TrendLine,
+    Ray,
+    Rectangle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,13 +32,32 @@ impl HorizontalPriceLevel {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+struct DrawingSnapshot {
+    levels: Vec<HorizontalPriceLevel>,
+    geometric: Vec<(
+        super::drawing_geometry::GeometricDrawingKind,
+        super::drawing_geometry::DrawingAnchor,
+        super::drawing_geometry::DrawingAnchor,
+    )>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct ChartDrawingState {
     tool: DrawingTool,
     levels: Vec<HorizontalPriceLevel>,
     selected: Option<usize>,
-    undo: Vec<Vec<HorizontalPriceLevel>>,
-    redo: Vec<Vec<HorizontalPriceLevel>>,
+    undo: Vec<DrawingSnapshot>,
+    redo: Vec<DrawingSnapshot>,
+    geometric: Vec<(
+        super::drawing_geometry::GeometricDrawingKind,
+        super::drawing_geometry::DrawingAnchor,
+        super::drawing_geometry::DrawingAnchor,
+    )>,
+    draft: Option<(
+        super::drawing_geometry::GeometricDrawingKind,
+        super::drawing_geometry::DrawingAnchor,
+    )>,
 }
 
 impl ChartDrawingState {
@@ -52,8 +74,45 @@ impl ChartDrawingState {
         self.tool
     }
 
+    pub(crate) fn set_tool(&mut self, tool: DrawingTool) {
+        self.tool = tool;
+        self.draft = None;
+    }
+
+    pub(crate) fn place_geometric_anchor(
+        &mut self,
+        anchor: super::drawing_geometry::DrawingAnchor,
+    ) -> bool {
+        use super::drawing_geometry::GeometricDrawingKind as Kind;
+        let kind = match self.tool {
+            DrawingTool::TrendLine => Kind::TrendLine,
+            DrawingTool::Ray => Kind::Ray,
+            DrawingTool::Rectangle => Kind::Rectangle,
+            _ => return false,
+        };
+        if let Some((draft_kind, first)) = self.draft.take() {
+            self.checkpoint();
+            self.geometric.push((draft_kind, first, anchor));
+            self.tool = DrawingTool::Cursor;
+        } else {
+            self.draft = Some((kind, anchor));
+        }
+        true
+    }
+
+    fn snapshot(&self) -> DrawingSnapshot {
+        DrawingSnapshot {
+            levels: self.levels.clone(),
+            geometric: self.geometric.clone(),
+        }
+    }
+    fn restore(&mut self, snapshot: DrawingSnapshot) {
+        self.levels = snapshot.levels;
+        self.geometric = snapshot.geometric;
+        self.selected = self.selected.filter(|index| *index < self.levels.len());
+    }
     fn checkpoint(&mut self) {
-        self.undo.push(self.levels.clone());
+        self.undo.push(self.snapshot());
         self.redo.clear();
     }
 
@@ -61,9 +120,8 @@ impl ChartDrawingState {
         let Some(previous) = self.undo.pop() else {
             return false;
         };
-        self.redo.push(self.levels.clone());
-        self.levels = previous;
-        self.selected = self.selected.filter(|index| *index < self.levels.len());
+        self.redo.push(self.snapshot());
+        self.restore(previous);
         true
     }
 
@@ -71,9 +129,8 @@ impl ChartDrawingState {
         let Some(next) = self.redo.pop() else {
             return false;
         };
-        self.undo.push(self.levels.clone());
-        self.levels = next;
-        self.selected = self.selected.filter(|index| *index < self.levels.len());
+        self.undo.push(self.snapshot());
+        self.restore(next);
         true
     }
 
@@ -164,6 +221,7 @@ impl ChartDrawingState {
         scene: &mut RenderScene,
         pane: &PaneLayout,
         scale: &PriceScale,
+        horizontal: HorizontalScaleTransform,
     ) {
         let plot = pane.plot();
         let Ok(stroke) = Stroke::new(LEVEL_COLOR, LEVEL_WIDTH) else {
@@ -195,6 +253,32 @@ impl ChartDrawingState {
                 },
             );
         }
+        let geometry_stroke = Stroke::new(Color::rgba(14, 165, 233, 230), 1.6).unwrap_or(stroke);
+        for (kind, first, second) in &self.geometric {
+            let Some(projected) = kind.project(
+                *first,
+                *second,
+                (plot.x(), plot.y(), plot.width(), plot.height()),
+                horizontal,
+                scale,
+            ) else {
+                continue;
+            };
+            let primitive = if let Some(bounds) = projected.rectangle {
+                Primitive::Rectangle {
+                    bounds,
+                    fill: Some(Color::rgba(14, 165, 233, 28)),
+                    stroke: Some(geometry_stroke),
+                }
+            } else {
+                Primitive::Line {
+                    from: projected.first,
+                    to: projected.second,
+                    stroke: geometry_stroke,
+                }
+            };
+            let _ = scene.push(DRAWING_LAYER + 1, primitive);
+        }
     }
 }
 
@@ -222,6 +306,21 @@ mod tests {
         assert!(state.undo());
         assert_eq!(state.levels().len(), 2);
         assert_eq!(state.levels()[1].price(), 125.0);
+    }
+
+    #[test]
+    fn geometric_drawings_are_created_from_two_anchors_and_participate_in_history() {
+        use super::super::drawing_geometry::DrawingAnchor;
+        let mut state = ChartDrawingState::default();
+        state.set_tool(DrawingTool::TrendLine);
+        assert!(state.place_geometric_anchor(DrawingAnchor::new(10.0, 100.0).unwrap()));
+        assert!(state.place_geometric_anchor(DrawingAnchor::new(20.0, 110.0).unwrap()));
+        assert_eq!(state.geometric.len(), 1);
+        assert_eq!(state.tool(), DrawingTool::Cursor);
+        assert!(state.undo());
+        assert!(state.geometric.is_empty());
+        assert!(state.redo());
+        assert_eq!(state.geometric.len(), 1);
     }
 
     #[test]
@@ -278,7 +377,18 @@ mod tests {
         assert!(state.add_horizontal_line(75.0));
         let mut scene = RenderScene::new();
 
-        state.append_scene(&mut scene, &pane, &scale);
+        state.append_scene(
+            &mut scene,
+            &pane,
+            &scale,
+            candela_chart::scale::HorizontalScaleTransform::new(
+                pane.plot().width(),
+                8.0,
+                0.0,
+                candela_chart::data::LogicalIndex::new(50),
+            )
+            .unwrap(),
+        );
 
         assert_eq!(scene.commands().len(), 2);
         assert!(

@@ -1,6 +1,7 @@
 //! Time/price anchored geometric drawing primitives and projection helpers.
+#[cfg(test)]
+use candela_chart::data::LogicalIndex;
 use candela_chart::{
-    data::LogicalIndex,
     render::{Point, Rect},
     scale::{HorizontalScaleTransform, LogicalCoordinate, PriceScale, PriceTransform},
 };
@@ -23,6 +24,7 @@ impl DrawingAnchor {
         (logical.is_finite() && price.is_finite()).then_some(Self { logical, price })
     }
 
+    #[cfg(test)]
     pub fn from_index(index: LogicalIndex, price: f64) -> Option<Self> {
         Self::new(index.get() as f64, price)
     }
@@ -59,7 +61,7 @@ impl GeometricDrawingKind {
         }
         let project_anchor = |anchor: DrawingAnchor| -> Option<Point> {
             let x = horizontal
-                .logical_to_screen(LogicalCoordinate::new(anchor.logical).ok()?)
+                .logical_to_screen(LogicalCoordinate::new(anchor.logical()).ok()?)
                 .ok()?
                 .get()
                 + plot_x;
@@ -111,6 +113,7 @@ impl GeometricDrawingKind {
     }
 }
 
+#[cfg(test)]
 pub fn distance_to_segment(point: Point, start: Point, end: Point) -> f64 {
     let dx = end.x() - start.x();
     let dy = end.y() - start.y();
