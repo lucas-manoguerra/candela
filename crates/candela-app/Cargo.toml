@@ -12,7 +12,7 @@ candela-domain = { path = "../candela-domain" }
 candela-ingestion = { path = "../candela-ingestion" }
 candela-provider-bybit = { path = "../candela-provider-bybit" }
 candela-storage = { path = "../candela-storage" }
-candela-chart = { git = "https://github.com/lucas-manoguerra/candela-chart", rev = "634b59b155fa7c93a9d0917df0e7b1a69660c6e8" }
+candela-chart = { git = "https://github.com/lucas-manoguerra/candela-chart", rev = "abb7f2358bdd5a622accc0f5740953e2a6da854b" }
 directories = "6.0.0"
 gpui = { package = "gpui-kit", git = "https://github.com/longbridge/gpui-kit", rev = "dc8c190254a760486632b5a8f819ae7d9e360c2d", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
 serde_json.workspace = true
