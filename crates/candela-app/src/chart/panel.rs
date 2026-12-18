@@ -502,6 +502,20 @@ fn build_demo_scene_with_text_measure(
     let horizontal = viewport.transform();
 
     state.crosshair.update_geometry(plot_bounds, &domain);
+    if let Err(error) = super::axes::append_chart_axes(
+        &mut scene,
+        super::axes::ChartAxesInput {
+            layout: &layout,
+            price_pane,
+            rsi_pane,
+            price_scale: value_scale,
+            viewport,
+            domain: &domain,
+        },
+        &mut measure_text,
+    ) {
+        tracing::warn!(%error, "failed to compose chart axes and grid");
+    }
 
     let Ok(bullish_wick) = Stroke::new(Color::rgba(34, 197, 94, 255), 1.0) else {
         return scene;
@@ -829,6 +843,15 @@ mod demo_scene_tests {
         assert!(labels.contains(&"RSI 14"));
         assert!(labels.contains(&"30"));
         assert!(labels.contains(&"70"));
+        assert!(labels.iter().any(|label| label.starts_with("2025-")));
+        assert!(
+            labels
+                .iter()
+                .filter(|label| label.parse::<f64>().is_ok())
+                .count()
+                > 2,
+            "the price axis should contribute formatted numeric labels"
+        );
     }
 
     #[test]
