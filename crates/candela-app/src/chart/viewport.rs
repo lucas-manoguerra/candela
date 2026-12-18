@@ -82,6 +82,23 @@ impl ChartViewportState {
         self.viewport
     }
 
+    /// Publishes a horizontal viewport snapshot produced by the shared chart-pan router.
+    pub(crate) fn apply_pan_snapshot(&mut self, next: HorizontalViewport) -> bool {
+        let Some(current) = self.viewport else {
+            return false;
+        };
+        if current.plot_width() != next.plot_width()
+            || current.bar_spacing() != next.bar_spacing()
+            || current.base_index() != next.base_index()
+        {
+            return false;
+        }
+        self.viewport = Some(next);
+        true
+    }
+
+    /// Starts horizontal navigation after an owning pane has validated the hit target.
+    #[cfg(test)]
     pub(crate) fn begin_drag(&mut self, x: f64, y: f64) -> bool {
         if !self.plot_contains(x, y) {
             return false;
@@ -89,7 +106,6 @@ impl ChartViewportState {
         self.begin_drag_from_plot(x)
     }
 
-    /// Starts horizontal navigation after an owning pane has validated the hit target.
     pub(crate) fn begin_drag_from_plot(&mut self, x: f64) -> bool {
         if !x.is_finite() || self.viewport.is_none() {
             return false;
@@ -217,6 +233,21 @@ mod tests {
         assert!(range.from().get() <= 0.0);
         assert!(range.to().get() >= 8.0);
         assert!(viewport.right_offset() >= 0.0);
+    }
+
+    #[test]
+    fn applies_core_pan_snapshots_only_when_viewport_geometry_matches() {
+        let mut state = state();
+        let mut moved = state.viewport().unwrap();
+        moved.pan_by(2.0).unwrap();
+
+        assert!(state.apply_pan_snapshot(moved));
+        assert_eq!(state.viewport(), Some(moved));
+
+        let resized =
+            HorizontalViewport::new(500.0, moved.bar_spacing(), 0.0, moved.base_index()).unwrap();
+        assert!(!state.apply_pan_snapshot(resized));
+        assert_eq!(state.viewport(), Some(moved));
     }
 
     #[test]
