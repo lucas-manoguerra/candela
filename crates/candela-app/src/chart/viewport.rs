@@ -1,8 +1,9 @@
 //! App-owned horizontal chart viewport and pointer gesture state.
 
 use candela_chart::{
+    chart::DataChangeBatch,
     data::LogicalIndex,
-    scale::{HorizontalViewport, ScreenCoordinate},
+    scale::{HorizontalDataDomainChange, HorizontalViewport, ScreenCoordinate},
 };
 
 const INITIAL_BAR_SPACING: f64 = 8.0;
@@ -75,6 +76,52 @@ impl ChartViewportState {
 
         self.viewport = Some(viewport);
         self.plot_bounds = Some(bounds);
+        true
+    }
+
+    /// Applies committed chart-domain changes without recreating the viewport.
+    /// If journal history was truncated or a transition is stale, it safely resets
+    /// the base to the current domain instead of replaying an incomplete history.
+    pub(crate) fn apply_data_changes(
+        &mut self,
+        batch: &DataChangeBatch,
+        current_last_index: Option<LogicalIndex>,
+    ) -> bool {
+        let Some(mut candidate) = self.viewport else {
+            return true;
+        };
+        if batch.history_truncated() {
+            return self.reset_to_current_domain(candidate, current_last_index);
+        }
+        for change in batch.changes() {
+            if let Some(transition) = HorizontalDataDomainChange::from_chart_data_change(change)
+                && candidate.update_data_domain(transition).is_err()
+            {
+                return self.reset_to_current_domain(candidate, current_last_index);
+            }
+        }
+        self.viewport = Some(candidate);
+        true
+    }
+
+    fn reset_to_current_domain(
+        &mut self,
+        mut candidate: HorizontalViewport,
+        current_last_index: Option<LogicalIndex>,
+    ) -> bool {
+        let Some(new_base_index) = current_last_index else {
+            self.viewport = None;
+            self.plot_bounds = None;
+            self.drag_last_x = None;
+            return true;
+        };
+        if candidate
+            .update_data_domain(HorizontalDataDomainChange::Reset { new_base_index })
+            .is_err()
+        {
+            return false;
+        }
+        self.viewport = Some(candidate);
         true
     }
 

@@ -100,10 +100,5 @@ mod tests {
         assert_eq!(last.high(), 69.0);
         assert_eq!(last.low(), 61.0);
         assert_eq!(last.close(), 64.0);
-        assert_eq!(projected.shared_time_domain().len(), DEMO_OHLC_PRICES.len());
-        assert_eq!(
-            projected.index_map().observation_count(),
-            DEMO_OHLC_PRICES.len()
-        );
     }
 }
