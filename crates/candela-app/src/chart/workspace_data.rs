@@ -1,8 +1,12 @@
 //! Persistent chart-owned market and indicator data for the workspace panel.
 
 use candela_chart::{
-    chart::{ChartError, ChartModel, PriceScaleId, SeriesHandle, SeriesKind, SeriesValueKind},
-    data::{DataError, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
+    chart::{
+        ChartDataChangeKind, ChartError, ChartModel, PriceScaleId, SeriesHandle, SeriesKind,
+        SeriesValueKind,
+    },
+    data::{DataError, Observation, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
+    indicators::IncrementalRelativeStrengthIndex,
     layout::{ChartLayout, LayoutOptions, PaneSpec},
     render::ChartVisibilityInvalidation,
     scale::{PriceScaleRange, PriceScaleState, TimeScale, TimeScaleError},
@@ -41,6 +45,7 @@ pub(crate) struct ChartWorkspaceData {
     last_viewport_revision: u64,
     last_visibility_revision: u64,
     rendered_data_revision: u64,
+    incremental_rsi: IncrementalRelativeStrengthIndex,
 }
 
 impl ChartWorkspaceData {
@@ -89,6 +94,8 @@ impl ChartWorkspaceData {
             last_viewport_revision: chart.data_revision(),
             last_visibility_revision: chart.visibility_revision(),
             rendered_data_revision: u64::MAX,
+            incremental_rsi: IncrementalRelativeStrengthIndex::new(RSI_PERIOD)
+                .map_err(IndicatorProjectionError::RelativeStrengthIndex)?,
             chart,
             ohlc_series,
             rsi_series,
@@ -245,34 +252,136 @@ impl ChartWorkspaceData {
     }
 
     fn refresh_render_cache(&mut self) -> Result<(), ChartWorkspaceDataError> {
-        let revision = self.chart.data_revision();
-        if revision == self.rendered_data_revision {
+        let batch = self.chart.data_changes_since(self.rendered_data_revision);
+        if batch.current_revision() == self.rendered_data_revision {
             return Ok(());
         }
+
+        let can_apply_incrementally = !batch.history_truncated()
+            && !batch.changes().is_empty()
+            && batch.changes().iter().all(|change| {
+                change.kind() == ChartDataChangeKind::IncrementalUpdate
+                    && (change.series().contains(&self.ohlc_series)
+                        || change.series().contains(&self.rsi_series))
+                    && change
+                        .logical_range()
+                        .is_some_and(|range| range.from() == range.to())
+            });
+
+        if can_apply_incrementally && self.apply_incremental_changes(&batch)? {
+            self.rebuild_render_index_maps()?;
+            self.rendered_data_revision = self.chart.data_revision();
+            return Ok(());
+        }
+
+        self.rebuild_render_cache_from_chart()?;
+        self.rendered_data_revision = self.chart.data_revision();
+        Ok(())
+    }
+
+    fn apply_incremental_changes(
+        &mut self,
+        batch: &candela_chart::chart::DataChangeBatch,
+    ) -> Result<bool, ChartWorkspaceDataError> {
+        for change in batch.changes() {
+            if !change.series().contains(&self.ohlc_series) {
+                continue;
+            }
+            let Some(range) = change.logical_range() else {
+                return Ok(false);
+            };
+            let Some(observation_index) = self
+                .chart
+                .data()
+                .index_map(self.ohlc_series.series_id())
+                .and_then(|map| map.observation_index_at(range.from()))
+            else {
+                return Ok(false);
+            };
+            let Some(observation) = self
+                .chart
+                .data()
+                .ohlc_data(self.ohlc_series.series_id())
+                .and_then(|values| values.get(observation_index))
+                .cloned()
+            else {
+                return Ok(false);
+            };
+
+            let is_latest_replacement = observation_index + 1 == self.ohlc_render_cache.len()
+                && self
+                    .ohlc_render_cache
+                    .latest()
+                    .is_some_and(|latest| latest.time() == observation.time());
+            let is_append = observation_index == self.ohlc_render_cache.len();
+            if !is_latest_replacement && !is_append {
+                return Ok(false);
+            }
+
+            let close_observation = match observation.value_ref() {
+                Some(value) => {
+                    Observation::value(observation.time(), FiniteValue::new(value.close())?)?
+                }
+                None => Observation::whitespace(observation.time()),
+            };
+            let rsi_observation = if is_latest_replacement {
+                self.incremental_rsi
+                    .replace_last(close_observation)
+                    .map_err(IndicatorProjectionError::RelativeStrengthIndex)?
+            } else {
+                self.incremental_rsi
+                    .push(close_observation)
+                    .map_err(IndicatorProjectionError::RelativeStrengthIndex)?
+            };
+            if is_latest_replacement {
+                self.ohlc_render_cache.update(observation.clone())?;
+                self.rsi_render_cache.update(rsi_observation.clone())?;
+            } else {
+                self.shared_time_domain_cache.insert(observation.time())?;
+                self.ohlc_render_cache.update(observation.clone())?;
+                self.rsi_render_cache.update(rsi_observation.clone())?;
+            }
+            self.chart.update_scalar(self.rsi_series, rsi_observation)?;
+        }
+        Ok(true)
+    }
+
+    fn rebuild_render_cache_from_chart(&mut self) -> Result<(), ChartWorkspaceDataError> {
         let ohlc = self
             .chart
             .data()
             .ohlc_data(self.ohlc_series.series_id())
             .ok_or(ChartWorkspaceDataError::MissingOhlcSeries)?
             .to_vec();
-        if self.ohlc_render_cache.observations() != ohlc.as_slice() {
-            let rsi = project_relative_strength_index(&ohlc, RSI_PERIOD)?;
-            self.chart
-                .set_scalar_data(self.rsi_series, rsi.observations().to_vec())?;
+        let rsi = project_relative_strength_index(&ohlc, RSI_PERIOD)?;
+        self.chart
+            .set_scalar_data(self.rsi_series, rsi.observations().to_vec())?;
+        self.ohlc_render_cache.replace_all(ohlc.clone())?;
+        self.rsi_render_cache
+            .replace_all(rsi.observations().to_vec())?;
+        self.shared_time_domain_cache = self.chart.data().shared_time_domain().clone();
+        self.incremental_rsi.reset();
+        for observation in &ohlc {
+            let close_observation = match observation.value_ref() {
+                Some(value) => {
+                    Observation::value(observation.time(), FiniteValue::new(value.close())?)?
+                }
+                None => Observation::whitespace(observation.time()),
+            };
+            self.incremental_rsi
+                .push(close_observation)
+                .map_err(IndicatorProjectionError::RelativeStrengthIndex)?;
         }
-        let domain = self.chart.data().shared_time_domain().clone();
-        let rsi = self
-            .chart
-            .data()
-            .scalar_data(self.rsi_series.series_id())
-            .ok_or(ChartWorkspaceDataError::MissingRsiSeries)?;
+        self.rebuild_render_index_maps()?;
+        Ok(())
+    }
 
-        self.ohlc_render_cache.replace_all(ohlc)?;
-        self.rsi_render_cache.replace_all(rsi.to_vec())?;
-        self.ohlc_index_map = SeriesIndexMap::new(&self.ohlc_render_cache, &domain)?;
-        self.rsi_index_map = SeriesIndexMap::new(&self.rsi_render_cache, &domain)?;
-        self.shared_time_domain_cache = domain;
-        self.rendered_data_revision = self.chart.data_revision();
+    fn rebuild_render_index_maps(&mut self) -> Result<(), ChartWorkspaceDataError> {
+        self.shared_time_domain_cache = self.chart.data().shared_time_domain().clone();
+        self.ohlc_index_map =
+            SeriesIndexMap::new(&self.ohlc_render_cache, &self.shared_time_domain_cache)?;
+        self.rsi_index_map =
+            SeriesIndexMap::new(&self.rsi_render_cache, &self.shared_time_domain_cache)?;
         Ok(())
     }
 }
@@ -315,15 +424,16 @@ pub(crate) enum ChartWorkspaceDataError {
     TimeScale(#[from] TimeScaleError),
     #[error("chart OHLC series is unavailable")]
     MissingOhlcSeries,
-    #[error("chart RSI series is unavailable")]
-    MissingRsiSeries,
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::viewport::PlotBounds;
     use super::*;
-    use candela_chart::data::Observation;
+    use candela_chart::{
+        data::Observation,
+        time::{CalendarDate, TimePoint},
+    };
 
     #[test]
     fn initializes_chart_owned_market_and_indicator_series_once() {
@@ -462,6 +572,131 @@ mod tests {
         );
         assert_eq!(data.rsi_series().len(), data.ohlc_series().len());
         assert_eq!(data.shared_time_domain().len(), data.ohlc_series().len());
+        assert_eq!(data.rendered_data_revision, data.chart.data_revision());
+    }
+
+    #[test]
+    fn incremental_append_updates_ohlc_and_rsi_without_full_reprojection() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let time = TimePoint::CalendarDate(CalendarDate::new(2025, 1, 31).unwrap());
+        let next = Observation::value(time, Ohlc::new(83.0, 86.0, 82.0, 84.0).unwrap()).unwrap();
+        data.chart.update_ohlc(data.ohlc_series, next).unwrap();
+
+        data.refresh_render_cache().unwrap();
+
+        let source = data
+            .chart
+            .data()
+            .ohlc_data(data.ohlc_series.series_id())
+            .unwrap();
+        let expected = project_relative_strength_index(source, RSI_PERIOD).unwrap();
+        assert_eq!(data.ohlc_series().observations(), source);
+        assert_eq!(data.rsi_series().observations(), expected.observations());
+        assert_eq!(data.shared_time_domain().len(), 31);
+        assert_eq!(data.ohlc_index_map().observation_count(), 31);
+        assert_eq!(data.rsi_index_map().observation_count(), 31);
+        assert_eq!(data.rendered_data_revision, data.chart.data_revision());
+    }
+
+    #[test]
+    fn incremental_latest_candle_replacement_matches_batch_rsi() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let time = data.ohlc_series().latest().unwrap().time();
+        let replacement =
+            Observation::value(time, Ohlc::new(81.0, 84.0, 78.0, 80.0).unwrap()).unwrap();
+        data.chart
+            .update_ohlc(data.ohlc_series, replacement)
+            .unwrap();
+
+        data.refresh_render_cache().unwrap();
+
+        let source = data
+            .chart
+            .data()
+            .ohlc_data(data.ohlc_series.series_id())
+            .unwrap();
+        let expected = project_relative_strength_index(source, RSI_PERIOD).unwrap();
+        assert_eq!(data.ohlc_series().observations(), source);
+        assert_eq!(data.rsi_series().observations(), expected.observations());
+        assert_eq!(data.ohlc_series().len(), 30);
+        assert_eq!(data.rsi_index_map().observation_count(), 30);
+    }
+
+    #[test]
+    fn historical_correction_uses_safe_full_rebuild() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let time = data.ohlc_series().observations()[10].time();
+        let correction =
+            Observation::value(time, Ohlc::new(64.0, 72.0, 60.0, 71.0).unwrap()).unwrap();
+        data.chart
+            .update_ohlc_historical(data.ohlc_series, correction)
+            .unwrap();
+
+        data.refresh_render_cache().unwrap();
+
+        let source = data
+            .chart
+            .data()
+            .ohlc_data(data.ohlc_series.series_id())
+            .unwrap();
+        let expected = project_relative_strength_index(source, RSI_PERIOD).unwrap();
+        assert_eq!(data.ohlc_series().observations(), source);
+        assert_eq!(data.rsi_series().observations(), expected.observations());
+        assert_eq!(data.rendered_data_revision, data.chart.data_revision());
+    }
+
+    #[test]
+    fn truncation_rebuilds_rsi_state_and_keeps_series_aligned() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        data.chart.pop_ohlc(data.ohlc_series, 3).unwrap();
+
+        data.refresh_render_cache().unwrap();
+
+        let source = data
+            .chart
+            .data()
+            .ohlc_data(data.ohlc_series.series_id())
+            .unwrap();
+        let expected = project_relative_strength_index(source, RSI_PERIOD).unwrap();
+        assert_eq!(data.ohlc_series().observations(), source);
+        assert_eq!(data.rsi_series().observations(), expected.observations());
+        assert_eq!(data.shared_time_domain().len(), 27);
+        assert_eq!(data.ohlc_index_map().observation_count(), 27);
+        assert_eq!(data.rsi_index_map().observation_count(), 27);
+    }
+
+    #[test]
+    fn journal_overflow_rebuilds_renderer_projections_from_authoritative_model_state() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let latest_time = data.ohlc_series().latest().unwrap().time();
+
+        for update in 0..300 {
+            let close = 70.0 + f64::from(update % 11);
+            let replacement = Observation::value(
+                latest_time,
+                Ohlc::new(close - 1.0, close + 2.0, close - 3.0, close).unwrap(),
+            )
+            .unwrap();
+            data.chart
+                .update_ohlc(data.ohlc_series, replacement)
+                .unwrap();
+        }
+
+        let batch = data.chart.data_changes_since(data.rendered_data_revision);
+        assert!(batch.history_truncated());
+
+        data.refresh_render_cache().unwrap();
+
+        let source = data
+            .chart
+            .data()
+            .ohlc_data(data.ohlc_series.series_id())
+            .unwrap();
+        let expected = project_relative_strength_index(source, RSI_PERIOD).unwrap();
+        assert_eq!(data.ohlc_series().observations(), source);
+        assert_eq!(data.rsi_series().observations(), expected.observations());
+        assert_eq!(data.ohlc_index_map().observation_count(), 30);
+        assert_eq!(data.rsi_index_map().observation_count(), 30);
         assert_eq!(data.rendered_data_revision, data.chart.data_revision());
     }
 
