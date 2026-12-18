@@ -5,7 +5,7 @@ use candela_chart::{
     data::{DataError, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
     layout::{ChartLayout, LayoutOptions, PaneSpec},
     render::ChartVisibilityInvalidation,
-    scale::{PriceScaleRange, PriceScaleState},
+    scale::{PriceScaleRange, PriceScaleState, TimeScale, TimeScaleError},
     values::{FiniteValue, Ohlc},
 };
 use thiserror::Error;
@@ -18,10 +18,9 @@ use super::{
 };
 
 const RSI_PERIOD: usize = 14;
-const INITIAL_PRICE_MIN: f64 = 35.0;
-const INITIAL_PRICE_MAX: f64 = 75.0;
 const INITIAL_RSI_MIN: f64 = 0.0;
 const INITIAL_RSI_MAX: f64 = 100.0;
+const DEMO_PRICE_MIN_MOVE: f64 = 0.01;
 
 /// Owns semantic series state and revision-keyed renderer snapshots for one chart.
 /// ChartModel is authoritative; buffers below are immutable paint caches rebuilt only
@@ -60,12 +59,6 @@ impl ChartWorkspaceData {
             .price_scales()
             .scale_for_series(ohlc_series)
             .map_err(ChartError::PriceScale)?;
-        chart
-            .price_scale_state_mut(price_scale_id)?
-            .set_manual_range(
-                PriceScaleRange::new(INITIAL_PRICE_MIN, INITIAL_PRICE_MAX)
-                    .expect("the initial demo price range is valid"),
-            );
         let rsi_series = chart.add_series(SeriesKind::Line, SeriesValueKind::Scalar)?;
         chart.move_series_to_pane(rsi_series, rsi_pane)?;
         let rsi_scale_id = chart
@@ -132,6 +125,25 @@ impl ChartWorkspaceData {
 
     pub(crate) fn shared_time_domain(&self) -> &SharedTimeDomain {
         self.chart.data().shared_time_domain()
+    }
+
+    pub(crate) fn recalculate_price_scale_auto_ranges(
+        &mut self,
+        viewport: &ChartViewportState,
+    ) -> Result<bool, ChartWorkspaceDataError> {
+        let Some(horizontal) = viewport.viewport() else {
+            return Ok(false);
+        };
+        let domain = self.chart.data().shared_time_domain().clone();
+        let time_scale = TimeScale::new(&domain, &horizontal)?;
+        let visible_series = self.chart.visible_series_in_order().collect::<Vec<_>>();
+        let updates = self.chart.recalculate_price_scale_auto_ranges(
+            &time_scale,
+            &visible_series,
+            DEMO_PRICE_MIN_MOVE,
+            0.0,
+        )?;
+        Ok(!updates.is_empty())
     }
 
     pub(crate) fn compute_layout(
@@ -291,6 +303,8 @@ pub(crate) enum ChartWorkspaceDataError {
     Data(#[from] DataError),
     #[error(transparent)]
     Indicator(#[from] IndicatorProjectionError),
+    #[error(transparent)]
+    TimeScale(#[from] TimeScaleError),
     #[error("chart OHLC series is unavailable")]
     MissingOhlcSeries,
     #[error("chart RSI series is unavailable")]
@@ -299,6 +313,7 @@ pub(crate) enum ChartWorkspaceDataError {
 
 #[cfg(test)]
 mod tests {
+    use super::super::viewport::PlotBounds;
     use super::*;
     use candela_chart::data::Observation;
 
@@ -331,7 +346,7 @@ mod tests {
                 .unwrap()
                 .state()
                 .range(),
-            Some(PriceScaleRange::new(INITIAL_PRICE_MIN, INITIAL_PRICE_MAX).unwrap())
+            None
         );
         let rsi_scale_id = data
             .chart
@@ -358,6 +373,27 @@ mod tests {
             data.rsi_series().len()
         );
         assert!(data.label().contains("no representa precios en vivo"));
+    }
+
+    #[test]
+    fn auto_ranges_follow_visible_viewport_and_reuse_unchanged_inputs() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let last_index = data.shared_time_domain().last_index().unwrap();
+        let mut viewport = ChartViewportState::default();
+        assert!(viewport.update_plot(
+            PlotBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 720.0,
+                height: 420.0,
+            },
+            last_index,
+        ));
+        assert!(data.recalculate_price_scale_auto_ranges(&viewport).unwrap());
+        let range = data.price_scale_state().unwrap().range().unwrap();
+        assert!(range.max() > range.min());
+        assert!(!data.recalculate_price_scale_auto_ranges(&viewport).unwrap());
+        assert_eq!(data.price_scale_state().unwrap().range(), Some(range));
     }
 
     #[test]

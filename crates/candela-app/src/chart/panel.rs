@@ -216,6 +216,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
                     let Some(data) = chart_data.as_mut() else { return };
                     let Ok(price_state) = data.price_scale_state_mut() else { return };
@@ -227,6 +228,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
                     let Some(data) = chart_data.as_mut() else { return };
                     let Ok(price_state) = data.price_scale_state_mut() else { return };
@@ -237,7 +239,8 @@ impl Render for ChartWorkspacePanel {
             )
             .on_mouse_exit(cx.listener(|this, _: &MouseExitEvent, _, cx| {
                 let mut chart_data = this.chart_data.borrow_mut();
-                if let Some(data) = chart_data.as_mut()
+                if this.price_scale_state.borrow().has_active_drag()
+                    && let Some(data) = chart_data.as_mut()
                     && let Ok(price_state) = data.price_scale_state_mut()
                 {
                     let mut viewport = this.viewport_state.borrow_mut();
@@ -374,16 +377,24 @@ fn build_demo_scene_with_text_measure(
     if !state.viewport.update_plot(plot_bounds, last_index) {
         return scene;
     }
+    if let Err(error) = state
+        .data
+        .recalculate_price_scale_auto_ranges(state.viewport)
+    {
+        tracing::warn!(%error, "failed to recalculate chart price scales");
+        return scene;
+    }
     let rsi_plot_bounds = PlotBounds {
         x: origin_x + rsi_pane.plot().x(),
         y: origin_y + rsi_pane.plot().y(),
         width: rsi_pane.plot().width(),
         height: rsi_pane.plot().height(),
     };
-    if state.price_scale.geometry_changed(plot_bounds, axis_bounds)
+    if (state.price_scale.geometry_changed(plot_bounds, axis_bounds)
         || state
             .price_scale
-            .secondary_geometry_changed(Some(rsi_plot_bounds))
+            .secondary_geometry_changed(Some(rsi_plot_bounds)))
+        && state.price_scale.has_active_drag()
     {
         let Ok(price_state) = state.data.price_scale_state_mut() else {
             return scene;
@@ -783,6 +794,7 @@ mod demo_scene_tests {
         };
         let mut viewport = ChartViewportState::default();
         assert!(viewport.update_plot(plot_bounds, last_index));
+        data.recalculate_price_scale_auto_ranges(&viewport).unwrap();
         let mut price_scale = ChartPriceScaleState::default();
         let price_state = data.price_scale_state_mut().unwrap();
         assert!(price_scale.update_geometry(plot_bounds, axis_bounds, price_state));
