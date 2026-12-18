@@ -114,7 +114,11 @@ mod tests {
         assert_eq!(first.low(), 38.0);
         assert_eq!(first.close(), 42.0);
 
-        let last = projected.ohlc_observations().observations().last().unwrap()
+        let last = projected
+            .ohlc_observations()
+            .observations()
+            .last()
+            .unwrap()
             .value_ref()
             .unwrap();
         assert_eq!(last.open(), 81.0);
