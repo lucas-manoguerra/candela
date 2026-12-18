@@ -86,6 +86,24 @@ impl ChartDrawingState {
         previous != self.selected
     }
 
+    pub(crate) fn has_selection(&self) -> bool {
+        self.selected.is_some_and(|index| index < self.levels.len())
+    }
+
+    pub(crate) fn update_selected_price(&mut self, price: f64) -> bool {
+        if !price.is_finite() {
+            return false;
+        }
+        let Some(level) = self.selected.and_then(|index| self.levels.get_mut(index)) else {
+            return false;
+        };
+        if (level.price - price).abs() <= f64::EPSILON {
+            return false;
+        }
+        level.price = price;
+        true
+    }
+
     pub(crate) fn remove_selected(&mut self) -> bool {
         let Some(index) = self.selected.filter(|index| *index < self.levels.len()) else {
             return false;
@@ -213,6 +231,16 @@ mod tests {
         assert_eq!(state.levels()[0].price(), 100.0);
         assert!(state.remove_selected());
         assert!(!state.remove_selected());
+    }
+
+    #[test]
+    fn selected_level_can_be_moved_and_rejects_non_finite_prices() {
+        let mut state = ChartDrawingState::default();
+        assert!(state.add_horizontal_line(100.0));
+        assert!(state.update_selected_price(125.5));
+        assert_eq!(state.levels()[0].price(), 125.5);
+        assert!(!state.update_selected_price(f64::NAN));
+        assert_eq!(state.levels()[0].price(), 125.5);
     }
 
     #[test]

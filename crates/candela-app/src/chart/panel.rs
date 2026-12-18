@@ -63,6 +63,7 @@ pub(crate) struct ChartWorkspacePanel {
     chart_data: Rc<RefCell<Option<ChartWorkspaceData>>>,
     axis_visibility: Rc<Cell<ChartAxisVisibility>>,
     pane_resize_drag: Option<PaneResizeDrag>,
+    drawing_drag: bool,
 }
 
 impl ChartWorkspacePanel {
@@ -83,6 +84,7 @@ impl ChartWorkspacePanel {
             chart_data: Rc::new(RefCell::new(chart_data)),
             axis_visibility: Rc::new(Cell::new(ChartAxisVisibility::default())),
             pane_resize_drag: None,
+            drawing_drag: false,
         }
     }
 }
@@ -347,6 +349,7 @@ impl Render for ChartWorkspacePanel {
                     }
                     if let (Some(bounds), Some(scale)) = (this.viewport_state.borrow().plot_bounds(), this.price_scale_state.borrow().scale()) && bounds.contains(x, y) {
                         let changed = this.drawing_state.borrow_mut().select_nearest(y, bounds.y, &scale);
+                        this.drawing_drag = this.drawing_state.borrow().has_selection();
                         if changed { cx.notify(); }
                         return;
                     }
@@ -360,6 +363,14 @@ impl Render for ChartWorkspacePanel {
                 let x = f64::from(f32::from(event.position.x));
                 let y = f64::from(f32::from(event.position.y));
                 if event.pressed_button == Some(MouseButton::Left) {
+                    if this.drawing_drag {
+                        let Some(bounds) = this.viewport_state.borrow().plot_bounds() else { return };
+                        let Some(scale) = this.price_scale_state.borrow().scale() else { return };
+                        let Ok(coordinate) = PriceCoordinate::new(y - bounds.y) else { return };
+                        let Ok(price) = scale.coordinate_to_price(coordinate, &PriceTransform::normal()) else { return };
+                        if this.drawing_state.borrow_mut().update_selected_price(price) { cx.notify(); }
+                        return;
+                    }
                     if let Some(drag) = this.pane_resize_drag {
                         let delta_y = y - drag.start_y;
                         if delta_y.is_finite() && delta_y.abs() > f64::EPSILON {
@@ -401,6 +412,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.drawing_drag { this.drawing_drag = false; cx.notify(); return; }
                     if this.pane_resize_drag.take().is_some() { cx.notify(); return; }
                     if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
@@ -414,6 +426,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.drawing_drag { this.drawing_drag = false; cx.notify(); return; }
                     if this.pane_resize_drag.take().is_some() { cx.notify(); return; }
                     if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
@@ -426,6 +439,7 @@ impl Render for ChartWorkspacePanel {
             )
             .on_mouse_exit(cx.listener(|this, _: &MouseExitEvent, _, cx| {
                 this.pane_resize_drag = None;
+                this.drawing_drag = false;
                 let mut chart_data = this.chart_data.borrow_mut();
                 if this.price_scale_state.borrow().has_active_drag()
                     && let Some(data) = chart_data.as_mut()
