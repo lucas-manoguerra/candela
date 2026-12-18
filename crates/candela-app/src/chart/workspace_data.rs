@@ -431,7 +431,7 @@ impl ChartWorkspaceData {
 }
 
 fn series_label(projected: &MarketChartSeries) -> String {
-    let fallback = "Datos de demostración · serie sintética, no representa precios en vivo";
+    let fallback = "DEMO - no son precios reales";
     let instrument = projected
         .instrument_id()
         .as_str()
@@ -537,7 +537,7 @@ mod tests {
             data.rsi_index_map().observation_count(),
             data.rsi_series().len()
         );
-        assert!(data.label().contains("no representa precios en vivo"));
+        assert!(data.label().contains("no son precios reales"));
     }
 
     #[test]

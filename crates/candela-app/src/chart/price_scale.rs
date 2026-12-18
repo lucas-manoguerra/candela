@@ -81,7 +81,7 @@ impl ChartPriceScaleState {
         axis_bounds: PlotBounds,
         price_state: &PriceScaleState,
     ) -> bool {
-        if !valid_bounds(plot_bounds) || !valid_bounds(axis_bounds) {
+        if !valid_bounds(plot_bounds) || !valid_axis_bounds(axis_bounds) {
             return false;
         }
         let Some(range) = price_state.range() else {
@@ -485,6 +485,15 @@ fn valid_bounds(bounds: PlotBounds) -> bool {
         && bounds.width.is_finite()
         && bounds.height.is_finite()
         && bounds.width > 0.0
+        && bounds.height > 0.0
+}
+
+fn valid_axis_bounds(bounds: PlotBounds) -> bool {
+    bounds.x.is_finite()
+        && bounds.y.is_finite()
+        && bounds.width.is_finite()
+        && bounds.height.is_finite()
+        && bounds.width >= 0.0
         && bounds.height > 0.0
 }
 
