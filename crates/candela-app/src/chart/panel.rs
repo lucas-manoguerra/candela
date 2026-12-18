@@ -210,6 +210,7 @@ impl Render for ChartWorkspacePanel {
                                 if this.drawing_state.borrow_mut().remove_last() { cx.notify(); }
                             })),
                     )
+                    .child(div().text_xs().child("Eliminar seleccionado").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().remove_selected() { cx.notify(); } })))
                     .child(
                         div()
                             .text_xs()
@@ -342,6 +343,11 @@ impl Render for ChartWorkspacePanel {
                         let Ok(coordinate) = PriceCoordinate::new(y - bounds.y) else { return };
                         let Ok(price) = scale.coordinate_to_price(coordinate, &PriceTransform::normal()) else { return };
                         if this.drawing_state.borrow_mut().add_horizontal_line(price) { cx.notify(); }
+                        return;
+                    }
+                    if let (Some(bounds), Some(scale)) = (this.viewport_state.borrow().plot_bounds(), this.price_scale_state.borrow().scale()) && bounds.contains(x, y) {
+                        let changed = this.drawing_state.borrow_mut().select_nearest(y, bounds.y, &scale);
+                        if changed { cx.notify(); }
                         return;
                     }
                     let mut chart_data = this.chart_data.borrow_mut();

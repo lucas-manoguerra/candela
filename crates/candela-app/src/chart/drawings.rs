@@ -33,6 +33,7 @@ impl HorizontalPriceLevel {
 pub(crate) struct ChartDrawingState {
     tool: DrawingTool,
     levels: Vec<HorizontalPriceLevel>,
+    selected: Option<usize>,
 }
 
 impl ChartDrawingState {
@@ -54,12 +55,48 @@ impl ChartDrawingState {
             return false;
         }
         self.levels.push(HorizontalPriceLevel { price });
+        self.selected = Some(self.levels.len() - 1);
         self.tool = DrawingTool::Cursor;
         true
     }
 
     pub(crate) fn remove_last(&mut self) -> bool {
-        self.levels.pop().is_some()
+        let removed = self.levels.pop().is_some();
+        if removed {
+            self.selected = self.levels.len().checked_sub(1);
+        }
+        removed
+    }
+
+    pub(crate) fn select_nearest(&mut self, y: f64, plot_y: f64, scale: &PriceScale) -> bool {
+        let previous = self.selected;
+        self.selected = self
+            .levels
+            .iter()
+            .enumerate()
+            .filter_map(|(index, level)| {
+                let coordinate = scale
+                    .price_to_coordinate(level.price, &PriceTransform::normal())
+                    .ok()?;
+                let distance = (plot_y + coordinate.get() - y).abs();
+                (distance <= 7.0).then_some((index, distance))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index);
+        previous != self.selected
+    }
+
+    pub(crate) fn remove_selected(&mut self) -> bool {
+        let Some(index) = self.selected.filter(|index| *index < self.levels.len()) else {
+            return false;
+        };
+        self.levels.remove(index);
+        self.selected = if self.levels.is_empty() {
+            None
+        } else {
+            Some(index.min(self.levels.len() - 1))
+        };
+        true
     }
 
     #[cfg(test)]
@@ -77,7 +114,7 @@ impl ChartDrawingState {
         let Ok(stroke) = Stroke::new(LEVEL_COLOR, LEVEL_WIDTH) else {
             return;
         };
-        for level in &self.levels {
+        for (index, level) in self.levels.iter().enumerate() {
             let Ok(coordinate) = scale.price_to_coordinate(level.price, &PriceTransform::normal())
             else {
                 continue;
@@ -89,7 +126,19 @@ impl ChartDrawingState {
             ) else {
                 continue;
             };
-            let _ = scene.push(DRAWING_LAYER, Primitive::Line { from, to, stroke });
+            let selected_stroke = if self.selected == Some(index) {
+                Stroke::new(Color::rgba(245, 158, 11, 255), 2.0).unwrap_or(stroke)
+            } else {
+                stroke
+            };
+            let _ = scene.push(
+                DRAWING_LAYER,
+                Primitive::Line {
+                    from,
+                    to,
+                    stroke: selected_stroke,
+                },
+            );
         }
     }
 }
@@ -152,6 +201,18 @@ mod tests {
                 .iter()
                 .all(|command| { matches!(command.primitive(), Primitive::Line { .. }) })
         );
+    }
+
+    #[test]
+    fn selected_level_can_be_removed_without_removing_other_drawings() {
+        let mut state = ChartDrawingState::default();
+        assert!(state.add_horizontal_line(100.0));
+        assert!(state.add_horizontal_line(101.0));
+        assert!(state.remove_selected());
+        assert_eq!(state.levels().len(), 1);
+        assert_eq!(state.levels()[0].price(), 100.0);
+        assert!(state.remove_selected());
+        assert!(!state.remove_selected());
     }
 
     #[test]
