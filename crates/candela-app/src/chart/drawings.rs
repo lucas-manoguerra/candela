@@ -34,6 +34,8 @@ pub(crate) struct ChartDrawingState {
     tool: DrawingTool,
     levels: Vec<HorizontalPriceLevel>,
     selected: Option<usize>,
+    undo: Vec<Vec<HorizontalPriceLevel>>,
+    redo: Vec<Vec<HorizontalPriceLevel>>,
 }
 
 impl ChartDrawingState {
@@ -50,17 +52,51 @@ impl ChartDrawingState {
         self.tool
     }
 
+    fn checkpoint(&mut self) {
+        self.undo.push(self.levels.clone());
+        self.redo.clear();
+    }
+
+    pub(crate) fn undo(&mut self) -> bool {
+        let Some(previous) = self.undo.pop() else {
+            return false;
+        };
+        self.redo.push(self.levels.clone());
+        self.levels = previous;
+        self.selected = self.selected.filter(|index| *index < self.levels.len());
+        true
+    }
+
+    pub(crate) fn redo(&mut self) -> bool {
+        let Some(next) = self.redo.pop() else {
+            return false;
+        };
+        self.undo.push(self.levels.clone());
+        self.levels = next;
+        self.selected = self.selected.filter(|index| *index < self.levels.len());
+        true
+    }
+
+    pub(crate) fn begin_edit(&mut self) {
+        self.checkpoint();
+    }
     pub(crate) fn add_horizontal_line(&mut self, price: f64) -> bool {
         if !price.is_finite() {
             return false;
         }
+        self.checkpoint();
         self.levels.push(HorizontalPriceLevel { price });
         self.selected = Some(self.levels.len() - 1);
         self.tool = DrawingTool::Cursor;
         true
     }
 
+    #[cfg(test)]
     pub(crate) fn remove_last(&mut self) -> bool {
+        if self.levels.is_empty() {
+            return false;
+        }
+        self.checkpoint();
         let removed = self.levels.pop().is_some();
         if removed {
             self.selected = self.levels.len().checked_sub(1);
@@ -108,6 +144,7 @@ impl ChartDrawingState {
         let Some(index) = self.selected.filter(|index| *index < self.levels.len()) else {
             return false;
         };
+        self.checkpoint();
         self.levels.remove(index);
         self.selected = if self.levels.is_empty() {
             None
@@ -165,6 +202,37 @@ impl ChartDrawingState {
 mod tests {
     use super::*;
 
+    #[test]
+    fn undo_and_redo_restore_add_move_and_delete_operations() {
+        let mut state = ChartDrawingState::default();
+        assert!(state.add_horizontal_line(100.0));
+        assert!(state.add_horizontal_line(110.0));
+        assert!(state.undo());
+        assert_eq!(state.levels().len(), 1);
+        assert!(state.redo());
+        assert_eq!(state.levels().len(), 2);
+        state.selected = Some(1);
+        state.begin_edit();
+        assert!(state.update_selected_price(125.0));
+        assert!(state.undo());
+        assert_eq!(state.levels()[1].price(), 110.0);
+        assert!(state.redo());
+        assert_eq!(state.levels()[1].price(), 125.0);
+        assert!(state.remove_selected());
+        assert!(state.undo());
+        assert_eq!(state.levels().len(), 2);
+        assert_eq!(state.levels()[1].price(), 125.0);
+    }
+
+    #[test]
+    fn a_new_edit_discards_the_redo_branch() {
+        let mut state = ChartDrawingState::default();
+        assert!(state.add_horizontal_line(100.0));
+        assert!(state.undo());
+        assert!(state.add_horizontal_line(200.0));
+        assert!(!state.redo());
+        assert_eq!(state.levels()[0].price(), 200.0);
+    }
     #[test]
     fn horizontal_line_tool_is_one_shot_and_restores_cursor_mode() {
         let mut state = ChartDrawingState::default();

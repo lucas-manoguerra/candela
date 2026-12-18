@@ -209,9 +209,10 @@ impl Render for ChartWorkspacePanel {
                             .text_xs()
                             .child("Deshacer dibujo")
                             .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                                if this.drawing_state.borrow_mut().remove_last() { cx.notify(); }
+                                if this.drawing_state.borrow_mut().undo() { cx.notify(); }
                             })),
                     )
+                    .child(div().text_xs().child("Rehacer").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().redo() { cx.notify(); } })))
                     .child(div().text_xs().child("Eliminar seleccionado").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().remove_selected() { cx.notify(); } })))
                     .child(
                         div()
@@ -350,6 +351,7 @@ impl Render for ChartWorkspacePanel {
                     if let (Some(bounds), Some(scale)) = (this.viewport_state.borrow().plot_bounds(), this.price_scale_state.borrow().scale()) && bounds.contains(x, y) {
                         let changed = this.drawing_state.borrow_mut().select_nearest(y, bounds.y, &scale);
                         this.drawing_drag = this.drawing_state.borrow().has_selection();
+                        if this.drawing_drag { this.drawing_state.borrow_mut().begin_edit(); }
                         if changed { cx.notify(); }
                         return;
                     }
