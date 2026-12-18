@@ -5,10 +5,12 @@
 //! application-owned presentation boundary.
 
 use candela_chart::{
-    data::{DataError, Observation, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
+    data::{DataError, Observation, SeriesBuffer},
     time::{CalendarDate, TimePoint, UtcTimestamp},
     values::Ohlc as ChartOhlc,
 };
+use thiserror::Error;
+
 use candela_domain::{
     instrument::InstrumentId,
     market_calendar::TradingDate,
@@ -23,8 +25,6 @@ pub(crate) struct MarketChartSeries {
     instrument_id: InstrumentId,
     timeframe: Timeframe,
     ohlc_observations: SeriesBuffer<ChartOhlc>,
-    shared_time_domain: SharedTimeDomain,
-    index_map: SeriesIndexMap,
 }
 
 impl MarketChartSeries {
@@ -39,23 +39,19 @@ impl MarketChartSeries {
     pub(crate) fn ohlc_observations(&self) -> &SeriesBuffer<ChartOhlc> {
         &self.ohlc_observations
     }
-
-    pub(crate) fn shared_time_domain(&self) -> &SharedTimeDomain {
-        &self.shared_time_domain
-    }
-
-    pub(crate) fn index_map(&self) -> &SeriesIndexMap {
-        &self.index_map
-    }
 }
 
 /// Errors raised while translating validated domain values to chart values.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Error, Eq, PartialEq)]
 pub(crate) enum MarketSeriesProjectionError {
+    #[error("market bar timestamp is outside the supported chart range")]
     InvalidUtcTimestamp,
+    #[error("market trading date is invalid for the chart time domain")]
     InvalidTradingDate,
+    #[error("market price cannot be represented as a finite chart value")]
     InvalidChartValue,
-    ChartData(DataError),
+    #[error(transparent)]
+    ChartData(#[from] DataError),
 }
 
 /// Projects OHLC values and exact time coordinates from a domain series.
@@ -99,17 +95,10 @@ pub(crate) fn project_market_bar_series(
         .replace_all(ohlc_observations)
         .map_err(MarketSeriesProjectionError::ChartData)?;
 
-    let shared_time_domain = SharedTimeDomain::from_time_points(time_points)
-        .map_err(MarketSeriesProjectionError::ChartData)?;
-    let index_map = SeriesIndexMap::new(&chart_ohlc_series, &shared_time_domain)
-        .map_err(MarketSeriesProjectionError::ChartData)?;
-
     Ok(MarketChartSeries {
         instrument_id: source.instrument_id().clone(),
         timeframe: source.timeframe(),
         ohlc_observations: chart_ohlc_series,
-        shared_time_domain,
-        index_map,
     })
 }
 
@@ -132,7 +121,6 @@ fn map_trading_date(date: TradingDate) -> Result<CalendarDate, MarketSeriesProje
 mod tests {
     use std::time::Duration;
 
-    use candela_chart::data::LogicalIndex;
     use candela_domain::market_data::{MarketBar, MarketTimestamp, Ohlc, Ohlcv, Price, Volume};
 
     use super::*;
@@ -173,19 +161,22 @@ mod tests {
             ],
         )
         .unwrap();
-
         let projected = project_market_bar_series(&source).unwrap();
-
         assert_eq!(projected.instrument_id().as_str(), "instrument:BTC-USD");
         assert_eq!(projected.timeframe(), fixed_timeframe());
         assert_eq!(projected.ohlc_observations().len(), 2);
         let first_ohlc = projected.ohlc_observations().observations()[0]
             .value_ref()
             .unwrap();
-        assert_eq!(first_ohlc.open(), 10.0);
-        assert_eq!(first_ohlc.high(), 14.0);
-        assert_eq!(first_ohlc.low(), 8.0);
-        assert_eq!(first_ohlc.close(), 12.0);
+        assert_eq!(
+            (
+                first_ohlc.open(),
+                first_ohlc.high(),
+                first_ohlc.low(),
+                first_ohlc.close()
+            ),
+            (10.0, 14.0, 8.0, 12.0)
+        );
         assert_eq!(
             projected.ohlc_observations().observations()[0].time(),
             TimePoint::UtcTimestamp(UtcTimestamp::from_unix_nanoseconds(-1).unwrap())
@@ -195,40 +186,6 @@ mod tests {
             TimePoint::UtcTimestamp(
                 UtcTimestamp::from_unix_nanoseconds(1_735_689_600_123_456_789).unwrap()
             )
-        );
-
-        assert_eq!(
-            projected.index_map().logical_index_for_observation(0),
-            Some(LogicalIndex::new(0))
-        );
-        assert_eq!(
-            projected.index_map().logical_index_for_observation(1),
-            Some(LogicalIndex::new(1))
-        );
-        assert_eq!(
-            projected
-                .index_map()
-                .observation_index_at(LogicalIndex::new(1)),
-            Some(1)
-        );
-        assert_eq!(projected.shared_time_domain().len(), 2);
-        assert_eq!(
-            projected.shared_time_domain().time_at(LogicalIndex::new(0)),
-            Some(TimePoint::UtcTimestamp(
-                UtcTimestamp::from_unix_nanoseconds(-1).unwrap()
-            ))
-        );
-        assert_eq!(
-            projected.shared_time_domain().time_at(LogicalIndex::new(1)),
-            Some(TimePoint::UtcTimestamp(
-                UtcTimestamp::from_unix_nanoseconds(1_735_689_600_123_456_789).unwrap()
-            ))
-        );
-        assert_eq!(
-            projected
-                .index_map()
-                .observation_index_at(LogicalIndex::new(0)),
-            Some(0)
         );
     }
 
@@ -247,9 +204,7 @@ mod tests {
             ],
         )
         .unwrap();
-
         let projected = project_market_bar_series(&source).unwrap();
-
         assert_eq!(projected.timeframe(), timeframe);
         assert_eq!(
             projected.ohlc_observations().observations()[0].time(),
@@ -259,22 +214,13 @@ mod tests {
             projected.ohlc_observations().observations()[1].time(),
             TimePoint::CalendarDate(CalendarDate::new(2024, 2, 29).unwrap())
         );
-        assert_eq!(
-            projected.shared_time_domain().domain(),
-            Some(candela_chart::time::TimeDomain::CalendarDate)
-        );
-        assert_eq!(projected.index_map().observation_count(), 2);
     }
 
     #[test]
-    fn empty_domain_series_projects_to_empty_chart_structures() {
+    fn empty_domain_series_projects_to_an_empty_ohlc_buffer() {
         let source = MarketBarSeries::new(instrument(), fixed_timeframe());
-
         let projected = project_market_bar_series(&source).unwrap();
-
         assert!(projected.ohlc_observations().is_empty());
-        assert!(projected.shared_time_domain().is_empty());
-        assert!(projected.index_map().is_empty());
         assert_eq!(projected.instrument_id().as_str(), "instrument:BTC-USD");
     }
 }
