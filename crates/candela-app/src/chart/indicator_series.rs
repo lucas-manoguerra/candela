@@ -53,11 +53,19 @@ mod tests {
             project_relative_strength_index(market.ohlc_observations().observations(), 14).unwrap();
 
         assert_eq!(rsi.len(), market.ohlc_observations().len());
-        assert!(
+        assert_eq!(
             rsi.observations()
                 .iter()
-                .all(|value| value.value_ref().is_none())
+                .filter(|value| value.value_ref().is_some())
+                .count(),
+            16
         );
+        assert!(rsi.observations()[..14]
+            .iter()
+            .all(|value| value.value_ref().is_none()));
+        assert!(rsi.observations()[14..]
+            .iter()
+            .all(|value| value.value_ref().is_some()));
         assert_eq!(
             rsi.observations()
                 .iter()
@@ -80,13 +88,13 @@ mod tests {
         let rsi =
             project_relative_strength_index(market.ohlc_observations().observations(), 3).unwrap();
 
-        assert_eq!(rsi.len(), 9);
+        assert_eq!(rsi.len(), 30);
         assert_eq!(
             rsi.observations()
                 .iter()
                 .filter(|observation| observation.value_ref().is_some())
                 .count(),
-            6
+            27
         );
         assert_eq!(
             rsi.observations()[3].time(),
