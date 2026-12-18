@@ -8,7 +8,7 @@ use candela_domain::{
     timeframe::{CalendarUnit, Timeframe},
 };
 
-const DEMO_OHLC_PRICES: [(&str, &str, &str, &str); 9] = [
+const DEMO_OHLC_PRICES: [(&str, &str, &str, &str); 30] = [
     ("40.0", "44.0", "38.0", "42.0"),
     ("42.0", "48.0", "41.0", "46.0"),
     ("46.0", "47.0", "41.0", "44.0"),
@@ -18,6 +18,27 @@ const DEMO_OHLC_PRICES: [(&str, &str, &str, &str); 9] = [
     ("61.0", "64.0", "54.0", "57.0"),
     ("57.0", "70.0", "56.0", "68.0"),
     ("68.0", "69.0", "61.0", "64.0"),
+    ("64.0", "67.0", "62.0", "66.0"),
+    ("66.0", "69.0", "63.0", "64.0"),
+    ("64.0", "68.0", "61.0", "67.0"),
+    ("67.0", "72.0", "65.0", "70.0"),
+    ("70.0", "73.0", "66.0", "68.0"),
+    ("68.0", "71.0", "64.0", "65.0"),
+    ("65.0", "69.0", "62.0", "68.0"),
+    ("68.0", "74.0", "67.0", "72.0"),
+    ("72.0", "75.0", "69.0", "70.0"),
+    ("70.0", "73.0", "66.0", "67.0"),
+    ("67.0", "71.0", "64.0", "70.0"),
+    ("70.0", "76.0", "68.0", "74.0"),
+    ("74.0", "78.0", "71.0", "73.0"),
+    ("73.0", "77.0", "69.0", "71.0"),
+    ("71.0", "75.0", "68.0", "74.0"),
+    ("74.0", "79.0", "72.0", "77.0"),
+    ("77.0", "81.0", "74.0", "76.0"),
+    ("76.0", "80.0", "72.0", "73.0"),
+    ("73.0", "78.0", "70.0", "77.0"),
+    ("77.0", "83.0", "75.0", "81.0"),
+    ("81.0", "85.0", "78.0", "83.0"),
 ];
 
 /// Builds a stable sample series without implying that it came from a provider.
@@ -93,17 +114,16 @@ mod tests {
         assert_eq!(first.low(), 38.0);
         assert_eq!(first.close(), 42.0);
 
-        let last = projected.ohlc_observations().observations()[8]
+        let last = projected
+            .ohlc_observations()
+            .observations()
+            .last()
+            .unwrap()
             .value_ref()
             .unwrap();
-        assert_eq!(last.open(), 68.0);
-        assert_eq!(last.high(), 69.0);
-        assert_eq!(last.low(), 61.0);
-        assert_eq!(last.close(), 64.0);
-        assert_eq!(projected.shared_time_domain().len(), DEMO_OHLC_PRICES.len());
-        assert_eq!(
-            projected.index_map().observation_count(),
-            DEMO_OHLC_PRICES.len()
-        );
+        assert_eq!(last.open(), 81.0);
+        assert_eq!(last.high(), 85.0);
+        assert_eq!(last.low(), 78.0);
+        assert_eq!(last.close(), 83.0);
     }
 }

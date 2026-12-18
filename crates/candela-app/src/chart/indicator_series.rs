@@ -3,22 +3,18 @@
 use candela_chart::{
     data::{DataError, Observation, SeriesBuffer},
     indicators::{RelativeStrengthIndex, RelativeStrengthIndexError},
-    values::FiniteValue,
+    values::{FiniteValue, Ohlc},
 };
 use thiserror::Error;
 
-use super::market_series::MarketChartSeries;
-
-/// Projects one market series into a timestamp-aligned Wilder RSI series.
+/// Projects OHLC observations into a timestamp-aligned Wilder RSI series.
 ///
 /// The result retains every source timestamp, including warm-up whitespace.
 pub(crate) fn project_relative_strength_index(
-    market: &MarketChartSeries,
+    observations: &[Observation<Ohlc>],
     period: usize,
 ) -> Result<SeriesBuffer<FiniteValue>, IndicatorProjectionError> {
-    let closes = market
-        .ohlc_observations()
-        .observations()
+    let closes = observations
         .iter()
         .map(|observation| match observation.value_ref() {
             Some(ohlc) => Observation::value(observation.time(), FiniteValue::new(ohlc.close())?),
@@ -53,13 +49,26 @@ mod tests {
     fn preserves_source_time_domain_and_rsi_warmup_whitespace() {
         let source = demo_market_series::build_demo_market_series().unwrap();
         let market = project_market_bar_series(&source).unwrap();
-        let rsi = project_relative_strength_index(&market, 14).unwrap();
+        let rsi =
+            project_relative_strength_index(market.ohlc_observations().observations(), 14).unwrap();
 
         assert_eq!(rsi.len(), market.ohlc_observations().len());
-        assert!(
+        assert_eq!(
             rsi.observations()
                 .iter()
+                .filter(|value| value.value_ref().is_some())
+                .count(),
+            16
+        );
+        assert!(
+            rsi.observations()[..14]
+                .iter()
                 .all(|value| value.value_ref().is_none())
+        );
+        assert!(
+            rsi.observations()[14..]
+                .iter()
+                .all(|value| value.value_ref().is_some())
         );
         assert_eq!(
             rsi.observations()
@@ -80,15 +89,16 @@ mod tests {
     fn shorter_period_produces_values_without_shifting_timestamps() {
         let source = demo_market_series::build_demo_market_series().unwrap();
         let market = project_market_bar_series(&source).unwrap();
-        let rsi = project_relative_strength_index(&market, 3).unwrap();
+        let rsi =
+            project_relative_strength_index(market.ohlc_observations().observations(), 3).unwrap();
 
-        assert_eq!(rsi.len(), 9);
+        assert_eq!(rsi.len(), 30);
         assert_eq!(
             rsi.observations()
                 .iter()
                 .filter(|observation| observation.value_ref().is_some())
                 .count(),
-            6
+            27
         );
         assert_eq!(
             rsi.observations()[3].time(),
@@ -102,7 +112,7 @@ mod tests {
         let market = project_market_bar_series(&source).unwrap();
 
         assert_eq!(
-            project_relative_strength_index(&market, 0),
+            project_relative_strength_index(market.ohlc_observations().observations(), 0),
             Err(IndicatorProjectionError::RelativeStrengthIndex(
                 RelativeStrengthIndexError::InvalidPeriod
             ))

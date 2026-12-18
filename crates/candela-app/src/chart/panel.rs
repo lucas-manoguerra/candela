@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use candela_chart::{
-    layout::{ChartLayout, LayoutOptions, PaneId, PaneSpec},
+    layout::LayoutOptions,
     render::{CandlePaint, CandlestickSceneBuilder, CandlestickStyle, Color, RenderScene, Stroke},
     scale::PriceTransform,
 };
@@ -18,11 +18,11 @@ use gpui::{
 
 use super::{
     crosshair::ChartCrosshairState,
-    crosshair_price_marker, crosshair_time_marker, demo_market_series, gpui_renderer,
-    market_series::project_market_bar_series,
-    price_scale::ChartPriceScaleState,
+    crosshair_price_marker, crosshair_time_marker, gpui_renderer,
+    price_scale::{ChartPriceScaleState, ChartScrollInput},
     rsi_pane,
     viewport::{ChartViewportState, PlotBounds},
+    workspace_data::ChartWorkspaceData,
 };
 
 pub(crate) const CHART_PANEL: &str = "CandelaChartWorkspace";
@@ -32,15 +32,24 @@ pub(crate) struct ChartWorkspacePanel {
     viewport_state: Rc<RefCell<ChartViewportState>>,
     price_scale_state: Rc<RefCell<ChartPriceScaleState>>,
     crosshair_state: Rc<RefCell<ChartCrosshairState>>,
+    chart_data: Rc<RefCell<Option<ChartWorkspaceData>>>,
 }
 
 impl ChartWorkspacePanel {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
+        let chart_data = match ChartWorkspaceData::new_demo() {
+            Ok(data) => Some(data),
+            Err(error) => {
+                tracing::error!(%error, "failed to initialize chart workspace data");
+                None
+            }
+        };
         Self {
             focus_handle: cx.focus_handle(),
             viewport_state: Rc::new(RefCell::new(ChartViewportState::default())),
             price_scale_state: Rc::new(RefCell::new(ChartPriceScaleState::default())),
             crosshair_state: Rc::new(RefCell::new(ChartCrosshairState::default())),
+            chart_data: Rc::new(RefCell::new(chart_data)),
         }
     }
 }
@@ -67,7 +76,27 @@ impl Focusable for ChartWorkspacePanel {
 
 impl Render for ChartWorkspacePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let series_label = demo_series_label();
+        let chart_data = Rc::clone(&self.chart_data);
+        let series_label = chart_data
+            .borrow()
+            .as_ref()
+            .map(|data| data.label().to_owned())
+            .unwrap_or_else(|| "No se pudo inicializar el modelo del grafico".to_owned());
+        let auto_scale_enabled = chart_data
+            .borrow()
+            .as_ref()
+            .and_then(|data| data.price_scale_state().ok())
+            .is_some_and(|state| state.is_auto_scale_enabled());
+        let (ohlc_visible, rsi_visible) = chart_data
+            .borrow()
+            .as_ref()
+            .map(|data| {
+                (
+                    data.is_series_visible(data.ohlc_handle()).unwrap_or(false),
+                    data.is_series_visible(data.rsi_handle()).unwrap_or(false),
+                )
+            })
+            .unwrap_or((false, false));
         let viewport_state = Rc::clone(&self.viewport_state);
         let price_scale_state = Rc::clone(&self.price_scale_state);
         let crosshair_state = Rc::clone(&self.crosshair_state);
@@ -77,9 +106,73 @@ impl Render for ChartWorkspacePanel {
             .flex_col()
             .p_3()
             .gap_2()
-            .child(div().text_sm().child(series_label))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().text_sm().child(series_label))
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(if ohlc_visible { "● Precio" } else { "○ Precio" })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    let mut chart = this.chart_data.borrow_mut();
+                                    let Some(data) = chart.as_mut() else { return };
+                                    let handle = data.ohlc_handle();
+                                    let visible = data.is_series_visible(handle).unwrap_or(false);
+                                    match data.set_series_visible(handle, !visible) {
+                                        Ok(true) => cx.notify(),
+                                        Ok(false) => {},
+                                        Err(error) => tracing::warn!(%error, "failed to change price series visibility"),
+                                    }
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(
+                div()
+                    .text_xs()
+                    .child(if auto_scale_enabled { "Auto" } else { "Restablecer escala" })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            let mut chart = this.chart_data.borrow_mut();
+                            let Some(data) = chart.as_mut() else { return };
+                            match data.reset_price_scale_auto_scale() {
+                                Ok(()) => cx.notify(),
+                                Err(error) => tracing::warn!(%error, "failed to reset price autoscaling"),
+                            }
+                        }),
+                    ),
+            )
+            .child(if rsi_visible { "● RSI 14" } else { "○ RSI 14" })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    let mut chart = this.chart_data.borrow_mut();
+                                    let Some(data) = chart.as_mut() else { return };
+                                    let handle = data.rsi_handle();
+                                    let visible = data.is_series_visible(handle).unwrap_or(false);
+                                    match data.set_series_visible(handle, !visible) {
+                                        Ok(true) => cx.notify(),
+                                        Ok(false) => {},
+                                        Err(error) => tracing::warn!(%error, "failed to change RSI series visibility"),
+                                    }
+                                }),
+                            ),
+                    )
+            )
             .child(div().flex_1().min_h_0().child(gpui_renderer::render_scene(
                 move |bounds, window, _cx| {
+                    let mut chart_data = chart_data.borrow_mut();
+                    let Some(chart_data) = chart_data.as_mut() else {
+                        return RenderScene::new();
+                    };
                     let mut state = viewport_state.borrow_mut();
                     let mut price_state = price_scale_state.borrow_mut();
                     let mut crosshair = crosshair_state.borrow_mut();
@@ -91,6 +184,7 @@ impl Render for ChartWorkspacePanel {
                             origin_y: f64::from(bounds.origin.y),
                         },
                         &mut ChartSceneState {
+                            data: chart_data,
                             viewport: &mut state,
                             price_scale: &mut price_state,
                             crosshair: &mut crosshair,
@@ -106,7 +200,10 @@ impl Render for ChartWorkspacePanel {
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
                     let x = f64::from(f32::from(event.position.x));
                     let y = f64::from(f32::from(event.position.y));
-                    if this.price_scale_state.borrow_mut().begin_drag(x, y) {
+                    let mut chart_data = this.chart_data.borrow_mut();
+                    let Some(data) = chart_data.as_mut() else { return };
+                    let Ok(price_state) = data.price_scale_state_mut() else { return };
+                    if this.price_scale_state.borrow_mut().begin_drag(x, y, price_state) {
                         cx.notify();
                     }
                 }),
@@ -115,11 +212,11 @@ impl Render for ChartWorkspacePanel {
                 let x = f64::from(f32::from(event.position.x));
                 let y = f64::from(f32::from(event.position.y));
                 if event.pressed_button == Some(MouseButton::Left) {
+                    let mut chart_data = this.chart_data.borrow_mut();
+                    let Some(data) = chart_data.as_mut() else { return };
+                    let Ok(price_state) = data.price_scale_state_mut() else { return };
                     let mut viewport = this.viewport_state.borrow_mut();
-                    if this
-                        .price_scale_state
-                        .borrow_mut()
-                        .drag_to(x, y, &mut viewport)
+                    if this.price_scale_state.borrow_mut().drag_to(x, y, &mut viewport, price_state)
                     {
                         cx.notify();
                     }
@@ -140,26 +237,38 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if !this.price_scale_state.borrow().has_active_drag() { return; }
+                    let mut chart_data = this.chart_data.borrow_mut();
+                    let Some(data) = chart_data.as_mut() else { return };
+                    let Ok(price_state) = data.price_scale_state_mut() else { return };
                     let mut viewport = this.viewport_state.borrow_mut();
-                    this.price_scale_state.borrow_mut().end_drag(&mut viewport);
+                    this.price_scale_state.borrow_mut().end_drag(&mut viewport, price_state);
                     cx.notify();
                 }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if !this.price_scale_state.borrow().has_active_drag() { return; }
+                    let mut chart_data = this.chart_data.borrow_mut();
+                    let Some(data) = chart_data.as_mut() else { return };
+                    let Ok(price_state) = data.price_scale_state_mut() else { return };
                     let mut viewport = this.viewport_state.borrow_mut();
-                    this.price_scale_state
-                        .borrow_mut()
-                        .cancel_drag(&mut viewport);
+                    this.price_scale_state.borrow_mut().cancel_drag(&mut viewport, price_state);
                     cx.notify();
                 }),
             )
             .on_mouse_exit(cx.listener(|this, _: &MouseExitEvent, _, cx| {
-                let mut viewport = this.viewport_state.borrow_mut();
-                this.price_scale_state
-                    .borrow_mut()
-                    .cancel_drag(&mut viewport);
+                let mut chart_data = this.chart_data.borrow_mut();
+                if this.price_scale_state.borrow().has_active_drag()
+                    && let Some(data) = chart_data.as_mut()
+                    && let Ok(price_state) = data.price_scale_state_mut()
+                {
+                    let mut viewport = this.viewport_state.borrow_mut();
+                    this.price_scale_state
+                        .borrow_mut()
+                        .cancel_drag(&mut viewport, price_state);
+                }
                 this.crosshair_state.borrow_mut().clear();
                 cx.notify();
             }))
@@ -168,49 +277,16 @@ impl Render for ChartWorkspacePanel {
                 let precise = event.delta.precise() || event.source == ScrollSource::Touch;
                 let x = f64::from(f32::from(event.position.x));
                 let y = f64::from(f32::from(event.position.y));
+                let mut chart_data = this.chart_data.borrow_mut();
+                let Some(data) = chart_data.as_mut() else { return };
+                let Ok(price_state) = data.price_scale_state_mut() else { return };
                 let mut viewport = this.viewport_state.borrow_mut();
-                let changed = this.price_scale_state.borrow_mut().scroll(
-                    x,
-                    y,
-                    f64::from(f32::from(delta.x)),
-                    f64::from(f32::from(delta.y)),
-                    precise,
-                    &mut viewport,
-                );
+                let changed = this.price_scale_state.borrow_mut().scroll(ChartScrollInput::new(x, y, f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)), precise), &mut viewport, price_state);
                 if changed {
                     cx.notify();
                 }
             }))
     }
-}
-
-fn demo_series_label() -> String {
-    let fallback = "Datos de demostración · serie sintética, no representa precios en vivo";
-    let Ok(source) = demo_market_series::build_demo_market_series() else {
-        return fallback.to_owned();
-    };
-    let Ok(projected) = project_market_bar_series(&source) else {
-        return fallback.to_owned();
-    };
-    let instrument = projected
-        .instrument_id()
-        .as_str()
-        .strip_prefix("instrument:")
-        .unwrap_or_else(|| projected.instrument_id().as_str());
-    let timeframe = projected
-        .timeframe()
-        .as_calendar()
-        .map(|interval| {
-            let unit = if interval.count() == 1 {
-                "día"
-            } else {
-                "días"
-            };
-            format!("{} {unit}", interval.count())
-        })
-        .unwrap_or_else(|| "timeframe desconocido".to_owned());
-
-    format!("{fallback} · {instrument} · {timeframe}")
 }
 
 #[derive(Clone, Copy)]
@@ -222,6 +298,7 @@ struct CanvasGeometry {
 }
 
 struct ChartSceneState<'a> {
+    data: &'a mut ChartWorkspaceData,
     viewport: &'a mut ChartViewportState,
     price_scale: &'a mut ChartPriceScaleState,
     crosshair: &'a mut ChartCrosshairState,
@@ -239,6 +316,7 @@ fn build_demo_scene(
     price_scale_state: &mut ChartPriceScaleState,
     crosshair_state: &mut ChartCrosshairState,
 ) -> RenderScene {
+    let mut data = ChartWorkspaceData::new_demo().expect("demo chart data is valid");
     build_demo_scene_with_text_measure(
         CanvasGeometry {
             width,
@@ -247,6 +325,7 @@ fn build_demo_scene(
             origin_y: canvas_y,
         },
         &mut ChartSceneState {
+            data: &mut data,
             viewport: viewport_state,
             price_scale: price_scale_state,
             crosshair: crosshair_state,
@@ -273,31 +352,23 @@ fn build_demo_scene_with_text_measure(
         return scene;
     }
 
-    let Ok(source) = demo_market_series::build_demo_market_series() else {
+    if !matches!(
+        state.data.consume_viewport_changes(state.viewport),
+        Ok(true)
+    ) {
+        tracing::warn!("chart viewport could not consume chart data changes");
         return scene;
-    };
-    let Ok(projected) = project_market_bar_series(&source) else {
-        return scene;
-    };
-    let series = projected.ohlc_observations();
-    let domain = projected.shared_time_domain();
-    let index_map = projected.index_map();
+    }
+    let visibility_invalidation = state.data.consume_visibility_changes();
+    if !visibility_invalidation.is_empty() {
+        tracing::debug!(?visibility_invalidation, "chart series visibility changed");
+    }
+    let domain = state.data.shared_time_domain().clone();
 
-    let Ok(price_pane_spec) = PaneSpec::new(PaneId::new(1), 3.0, 84.0) else {
-        return scene;
-    };
-    let Ok(rsi_pane_spec) = PaneSpec::new(PaneId::new(2), 1.0, 48.0) else {
-        return scene;
-    };
     let Ok(layout_options) = LayoutOptions::new(48.0, 24.0, 6.0) else {
         return scene;
     };
-    let Ok(layout) = ChartLayout::compute(
-        width,
-        height,
-        &[price_pane_spec, rsi_pane_spec],
-        layout_options,
-    ) else {
+    let Ok(layout) = state.data.compute_layout(width, height, layout_options) else {
         return scene;
     };
     let Some(price_pane) = layout.panes().first() else {
@@ -324,35 +395,61 @@ fn build_demo_scene_with_text_measure(
         width: axis.width(),
         height: axis.height(),
     };
-    if !state.viewport.update_plot(plot_bounds, last_index)
-        || !state
-            .price_scale
-            .update_geometry(plot_bounds, axis_bounds, state.viewport)
-    {
+    if !state.viewport.update_plot(plot_bounds, last_index) {
         return scene;
     }
-    let Some(viewport) = state.viewport.viewport() else {
+    if let Err(error) = state
+        .data
+        .recalculate_price_scale_auto_ranges(state.viewport)
+    {
+        tracing::warn!(%error, "failed to recalculate chart price scales");
         return scene;
-    };
-    let horizontal = viewport.transform();
-
-    let Some(value_scale) = state.price_scale.scale() else {
-        return scene;
-    };
-    state.crosshair.update_geometry(plot_bounds, domain);
+    }
     let rsi_plot_bounds = PlotBounds {
         x: origin_x + rsi_pane.plot().x(),
         y: origin_y + rsi_pane.plot().y(),
         width: rsi_pane.plot().width(),
         height: rsi_pane.plot().height(),
     };
-    if !state
-        .price_scale
-        .update_secondary_geometry(Some(rsi_plot_bounds), state.viewport)
+    if (state.price_scale.geometry_changed(plot_bounds, axis_bounds)
+        || state
+            .price_scale
+            .secondary_geometry_changed(Some(rsi_plot_bounds)))
+        && state.price_scale.has_active_drag()
     {
-        return scene;
+        let Ok(price_state) = state.data.price_scale_state_mut() else {
+            return scene;
+        };
+        state.price_scale.cancel_drag(state.viewport, price_state);
     }
-    state.crosshair.update_secondary_geometry(rsi_plot_bounds);
+    let value_scale = {
+        let Ok(price_state) = state.data.price_scale_state() else {
+            return scene;
+        };
+        if !state
+            .price_scale
+            .update_geometry(plot_bounds, axis_bounds, price_state)
+        {
+            return scene;
+        }
+        if !state
+            .price_scale
+            .update_secondary_geometry(Some(rsi_plot_bounds))
+        {
+            return scene;
+        }
+        state.crosshair.update_secondary_geometry(rsi_plot_bounds);
+        state.price_scale.scale()
+    };
+    let Some(value_scale) = value_scale else {
+        return scene;
+    };
+    let Some(viewport) = state.viewport.viewport() else {
+        return scene;
+    };
+    let horizontal = viewport.transform();
+
+    state.crosshair.update_geometry(plot_bounds, &domain);
 
     let Ok(bullish_wick) = Stroke::new(Color::rgba(34, 197, 94, 255), 1.0) else {
         return scene;
@@ -365,18 +462,22 @@ fn build_demo_scene_with_text_measure(
     let Ok(style) = CandlestickStyle::new(bullish, bearish, 0.7, 2.0) else {
         return scene;
     };
-    if CandlestickSceneBuilder::append(
-        &mut scene,
-        price_pane,
-        series,
-        index_map,
-        horizontal,
-        &value_scale,
-        &PriceTransform::normal(),
-        style,
-        1,
-    )
-    .is_err()
+    if state
+        .data
+        .is_series_visible(state.data.ohlc_handle())
+        .unwrap_or(false)
+        && CandlestickSceneBuilder::append(
+            &mut scene,
+            price_pane,
+            state.data.ohlc_series(),
+            state.data.ohlc_index_map(),
+            horizontal,
+            &value_scale,
+            &PriceTransform::normal(),
+            style,
+            1,
+        )
+        .is_err()
     {
         return RenderScene::new();
     }
@@ -385,21 +486,44 @@ fn build_demo_scene_with_text_measure(
         .crosshair
         .location()
         .map(|location| location.horizontal().logical_index());
-    if let Err(error) = rsi_pane::append(
-        &mut scene,
-        rsi_pane,
-        &projected,
-        horizontal,
-        crosshair_index,
-    ) {
-        tracing::warn!(%error, "failed to compose the RSI indicator pane");
-        return RenderScene::new();
+    if state
+        .data
+        .is_series_visible(state.data.rsi_handle())
+        .unwrap_or(false)
+    {
+        let Ok(rsi_price_state) = state.data.rsi_price_scale_state() else {
+            tracing::warn!("RSI price scale is unavailable");
+            return RenderScene::new();
+        };
+        if let Err(error) = rsi_pane::append(
+            &mut scene,
+            rsi_pane,
+            state.data.rsi_series(),
+            state.data.rsi_index_map(),
+            rsi_price_state,
+            horizontal,
+            crosshair_index,
+        ) {
+            tracing::warn!(%error, "failed to compose the RSI indicator pane");
+            return RenderScene::new();
+        }
     }
-    state
-        .crosshair
-        .append_scene(&mut scene, price_pane, &viewport, &value_scale);
+    if state
+        .data
+        .is_series_visible(state.data.ohlc_handle())
+        .unwrap_or(false)
+    {
+        state
+            .crosshair
+            .append_scene(&mut scene, price_pane, &viewport, &value_scale);
+    }
     if let Some(location) = state.crosshair.location() {
-        if let Some(price) = state.crosshair.price_location() {
+        if state
+            .data
+            .is_series_visible(state.data.ohlc_handle())
+            .unwrap_or(false)
+            && let Some(price) = state.crosshair.price_location()
+        {
             let price_location =
                 candela_chart::interaction::CrosshairLocation::new(location.horizontal(), price);
             crosshair_price_marker::append(
@@ -428,6 +552,29 @@ mod demo_scene_tests {
             &mut ChartViewportState::default(),
             &mut ChartPriceScaleState::default(),
             &mut ChartCrosshairState::default(),
+        )
+    }
+
+    fn build_scene_with_data(
+        data: &mut ChartWorkspaceData,
+        viewport: &mut ChartViewportState,
+        price_scale: &mut ChartPriceScaleState,
+        crosshair: &mut ChartCrosshairState,
+    ) -> RenderScene {
+        build_demo_scene_with_text_measure(
+            CanvasGeometry {
+                width: 720.0,
+                height: 420.0,
+                origin_x: 0.0,
+                origin_y: 0.0,
+            },
+            &mut ChartSceneState {
+                data,
+                viewport,
+                price_scale,
+                crosshair,
+            },
+            |content, size| Some(content.chars().count() as f64 * size * 0.5),
         )
     }
 
@@ -472,8 +619,39 @@ mod demo_scene_tests {
     }
 
     #[test]
+    fn chart_model_visibility_controls_market_and_indicator_composition() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let ohlc = data.ohlc_handle();
+        let rsi = data.rsi_handle();
+        assert!(data.set_series_visible(ohlc, false).unwrap());
+        let mut viewport = ChartViewportState::default();
+        let mut price = ChartPriceScaleState::default();
+        let mut crosshair = ChartCrosshairState::default();
+        let scene = build_scene_with_data(&mut data, &mut viewport, &mut price, &mut crosshair);
+        assert!(!scene.commands().iter().any(|command| matches!(
+            command.primitive(),
+            candela_chart::render::Primitive::Polygon { .. }
+        )));
+        assert!(scene.commands().iter().any(|command| matches!(
+            command.primitive(),
+            candela_chart::render::Primitive::Text { content, .. } if content == "RSI 14"
+        )));
+
+        assert!(data.set_series_visible(rsi, false).unwrap());
+        let mut viewport = ChartViewportState::default();
+        let mut price = ChartPriceScaleState::default();
+        let mut crosshair = ChartCrosshairState::default();
+        let scene = build_scene_with_data(&mut data, &mut viewport, &mut price, &mut crosshair);
+        assert!(!scene.commands().iter().any(|command| matches!(
+            command.primitive(),
+            candela_chart::render::Primitive::Text { content, .. } if content == "RSI 14"
+        )));
+    }
+
+    #[test]
     fn demo_series_label_identifies_the_domain_fixture_as_non_live() {
-        let label = demo_series_label();
+        let data = ChartWorkspaceData::new_demo().unwrap();
+        let label = data.label();
 
         assert!(label.contains("Datos de demostración"));
         assert!(label.contains("no representa precios en vivo"));
@@ -561,32 +739,16 @@ mod demo_scene_tests {
 
     #[test]
     fn demo_scene_changes_when_the_vertical_price_range_changes() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
         let mut viewport = ChartViewportState::default();
         let mut price = ChartPriceScaleState::default();
         let mut crosshair = ChartCrosshairState::default();
-        let first = build_demo_scene(
-            640.0,
-            360.0,
-            0.0,
-            0.0,
-            &mut viewport,
-            &mut price,
-            &mut crosshair,
-        );
-
-        assert!(price.begin_drag(610.0, 120.0));
-        assert!(price.drag_to(610.0, 105.0, &mut viewport));
-        price.end_drag(&mut viewport);
-        let second = build_demo_scene(
-            640.0,
-            360.0,
-            0.0,
-            0.0,
-            &mut viewport,
-            &mut price,
-            &mut crosshair,
-        );
-
+        let first = build_scene_with_data(&mut data, &mut viewport, &mut price, &mut crosshair);
+        let price_state = data.price_scale_state_mut().unwrap();
+        assert!(price.begin_drag(610.0, 120.0, price_state));
+        assert!(price.drag_to(610.0, 105.0, &mut viewport, price_state));
+        price.end_drag(&mut viewport, price_state);
+        let second = build_scene_with_data(&mut data, &mut viewport, &mut price, &mut crosshair);
         assert!(!first.commands().is_empty());
         assert!(!second.commands().is_empty());
         assert_ne!(signature(&first), signature(&second));
@@ -631,13 +793,10 @@ mod demo_scene_tests {
 
     #[test]
     fn lower_rsi_pane_does_not_capture_price_scale_gestures() {
-        let source = demo_market_series::build_demo_market_series().unwrap();
-        let market = project_market_bar_series(&source).unwrap();
-        let last_index = market.shared_time_domain().last_index().unwrap();
-        let price_spec = PaneSpec::new(PaneId::new(1), 3.0, 84.0).unwrap();
-        let rsi_spec = PaneSpec::new(PaneId::new(2), 1.0, 48.0).unwrap();
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let last_index = data.shared_time_domain().last_index().unwrap();
         let options = LayoutOptions::new(48.0, 24.0, 6.0).unwrap();
-        let layout = ChartLayout::compute(720.0, 420.0, &[price_spec, rsi_spec], options).unwrap();
+        let layout = data.compute_layout(720.0, 420.0, options).unwrap();
         let price_pane = &layout.panes()[0];
         let rsi_pane = &layout.panes()[1];
         let price_plot = price_pane.plot();
@@ -656,21 +815,20 @@ mod demo_scene_tests {
         };
         let mut viewport = ChartViewportState::default();
         assert!(viewport.update_plot(plot_bounds, last_index));
+        data.recalculate_price_scale_auto_ranges(&viewport).unwrap();
         let mut price_scale = ChartPriceScaleState::default();
-        assert!(price_scale.update_geometry(plot_bounds, axis_bounds, &mut viewport));
+        let price_state = data.price_scale_state_mut().unwrap();
+        assert!(price_scale.update_geometry(plot_bounds, axis_bounds, price_state));
         let initial_scale = price_scale.scale();
 
         let rsi_plot = rsi_pane.plot();
         let rsi_axis = rsi_pane.price_axis();
-        assert!(!price_scale.begin_drag(rsi_plot.x() + 8.0, rsi_plot.y() + 8.0));
-        assert!(!price_scale.begin_drag(rsi_axis.x() + 8.0, rsi_axis.y() + 8.0));
+        assert!(!price_scale.begin_drag(rsi_plot.x() + 8.0, rsi_plot.y() + 8.0, price_state));
+        assert!(!price_scale.begin_drag(rsi_axis.x() + 8.0, rsi_axis.y() + 8.0, price_state));
         assert!(!price_scale.scroll(
-            rsi_plot.x() + 8.0,
-            rsi_plot.y() + 8.0,
-            0.0,
-            12.0,
-            true,
+            ChartScrollInput::new(rsi_plot.x() + 8.0, rsi_plot.y() + 8.0, 0.0, 12.0, true),
             &mut viewport,
+            price_state
         ));
         assert_eq!(price_scale.scale(), initial_scale);
     }

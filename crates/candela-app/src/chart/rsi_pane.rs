@@ -1,7 +1,7 @@
 //! Renderer-neutral scene composition for the RSI indicator pane.
 
 use candela_chart::{
-    data::{DataError, LogicalIndex, SeriesIndexMap},
+    data::{DataError, LogicalIndex, SeriesBuffer, SeriesIndexMap},
     layout::PaneLayout,
     render::{
         Color, LineSceneBuilder, LineSceneError, LineStyle, Point, Primitive, RenderScene,
@@ -9,27 +9,25 @@ use candela_chart::{
     },
     scale::{
         HorizontalScaleTransform, LogicalCoordinate, PriceScale, PriceScaleError, PriceScaleMode,
-        PriceScaleOptions, PriceScaleRange, PriceTransform, ScaleError,
+        PriceScaleOptions, PriceScaleState, PriceTransform, ScaleError,
     },
+    values::FiniteValue,
 };
 use thiserror::Error;
 
-use super::{indicator_series::project_relative_strength_index, market_series::MarketChartSeries};
-
-const RSI_PERIOD: usize = 14;
 const GUIDE_LEVELS: [f64; 2] = [30.0, 70.0];
 
-/// Appends RSI geometry; callers discard the destination scene if composition fails.
+/// Appends precomputed RSI geometry using its cached reverse index map.
 pub(crate) fn append(
     destination: &mut RenderScene,
     pane: &PaneLayout,
-    market: &MarketChartSeries,
+    series: &SeriesBuffer<FiniteValue>,
+    index_map: &SeriesIndexMap,
+    price_state: &PriceScaleState,
     horizontal: HorizontalScaleTransform,
     crosshair_index: Option<LogicalIndex>,
 ) -> Result<(), RsiPaneError> {
-    let series = project_relative_strength_index(market, RSI_PERIOD)?;
-    let index_map = SeriesIndexMap::new(&series, market.shared_time_domain())?;
-    let range = PriceScaleRange::new(0.0, 100.0)?;
+    let range = price_state.range().ok_or(RsiPaneError::MissingPriceRange)?;
     let scale = PriceScale::new(
         pane.plot().height(),
         range,
@@ -42,8 +40,8 @@ pub(crate) fn append(
     LineSceneBuilder::append(
         destination,
         pane,
-        &series,
-        &index_map,
+        series,
+        index_map,
         horizontal,
         &scale,
         &PriceTransform::normal(),
@@ -54,7 +52,6 @@ pub(crate) fn append(
     if let Some(index) = crosshair_index {
         append_crosshair(destination, pane, index, horizontal)?;
     }
-
     Ok(())
 }
 
@@ -67,38 +64,31 @@ fn append_guides(
     let axis = pane.price_axis();
     let guide_stroke =
         Stroke::with_pattern(Color::rgba(148, 163, 184, 90), 1.0, StrokePattern::Dashed)?;
-
     for level in GUIDE_LEVELS {
         let coordinate = scale.price_to_coordinate(level, &PriceTransform::normal())?;
         let y = plot.y() + coordinate.get();
-        let from = Point::new(plot.x(), y)?;
-        let to = Point::new(plot.x() + plot.width(), y)?;
         scene.push(
             0,
             Primitive::Line {
-                from,
-                to,
+                from: Point::new(plot.x(), y)?,
+                to: Point::new(plot.x() + plot.width(), y)?,
                 stroke: guide_stroke,
             },
         )?;
-
-        let origin = Point::new(axis.x() + 5.0, y - 5.0)?;
         scene.push(
             3,
             Primitive::Text {
-                origin,
+                origin: Point::new(axis.x() + 5.0, y - 5.0)?,
                 content: format!("{level:.0}"),
                 size: 10.0,
                 color: Color::rgba(148, 163, 184, 220),
             },
         )?;
     }
-
-    let origin = Point::new(plot.x() + 6.0, plot.y() + 14.0)?;
     scene.push(
         3,
         Primitive::Text {
-            origin,
+            origin: Point::new(plot.x() + 6.0, plot.y() + 14.0)?,
             content: "RSI 14".to_owned(),
             size: 11.0,
             color: Color::rgba(165, 180, 252, 255),
@@ -116,17 +106,22 @@ fn append_crosshair(
     let logical = LogicalCoordinate::from_index(logical_index)?;
     let x = horizontal.logical_to_screen(logical)?.get();
     let plot = pane.plot();
-    let from = Point::new(plot.x() + x, plot.y())?;
-    let to = Point::new(plot.x() + x, plot.y() + plot.height())?;
     let stroke = Stroke::new(Color::rgba(148, 163, 184, 180), 1.0)?;
-    scene.push(100, Primitive::Line { from, to, stroke })?;
+    scene.push(
+        100,
+        Primitive::Line {
+            from: Point::new(plot.x() + x, plot.y())?,
+            to: Point::new(plot.x() + x, plot.y() + plot.height())?,
+            stroke,
+        },
+    )?;
     Ok(())
 }
 
 #[derive(Debug, Error)]
 pub(crate) enum RsiPaneError {
-    #[error(transparent)]
-    Projection(#[from] super::indicator_series::IndicatorProjectionError),
+    #[error("RSI price scale has no configured range")]
+    MissingPriceRange,
     #[error(transparent)]
     Data(#[from] DataError),
     #[error(transparent)]

@@ -13,5 +13,6 @@ mod panel;
 mod price_scale;
 mod rsi_pane;
 mod viewport;
+mod workspace_data;
 
 pub(crate) use panel::{CHART_PANEL, ChartWorkspacePanel};
