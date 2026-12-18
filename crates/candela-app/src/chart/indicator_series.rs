@@ -60,12 +60,16 @@ mod tests {
                 .count(),
             16
         );
-        assert!(rsi.observations()[..14]
-            .iter()
-            .all(|value| value.value_ref().is_none()));
-        assert!(rsi.observations()[14..]
-            .iter()
-            .all(|value| value.value_ref().is_some()));
+        assert!(
+            rsi.observations()[..14]
+                .iter()
+                .all(|value| value.value_ref().is_none())
+        );
+        assert!(
+            rsi.observations()[14..]
+                .iter()
+                .all(|value| value.value_ref().is_some())
+        );
         assert_eq!(
             rsi.observations()
                 .iter()
