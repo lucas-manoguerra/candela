@@ -1,6 +1,6 @@
 //! Pure pane-resize calculations shared by chart input and layout integration.
 
-use candela_chart::layout::{PaneId, PaneSpec};
+use candela_chart::layout::PaneSpec;
 use thiserror::Error;
 
 const MIN_WEIGHT_FRACTION: f64 = 1.0e-6;
@@ -76,6 +76,8 @@ pub(crate) fn resize_adjacent_panes(
 
 #[cfg(test)]
 mod tests {
+    use candela_chart::layout::PaneId;
+
     use super::*;
 
     fn pane(id: u64, weight: f64, min_height: f64) -> PaneSpec {
