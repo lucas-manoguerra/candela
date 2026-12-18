@@ -341,14 +341,10 @@ impl ChartWorkspaceData {
                     .try_append_shared_coordinate(range.from())?;
                 self.rsi_index_map
                     .try_append_shared_coordinate(range.from())?;
-                self.ohlc_index_map.try_append_observation(
-                    range.from(),
-                    observation_index,
-                )?;
-                self.rsi_index_map.try_append_observation(
-                    range.from(),
-                    self.rsi_render_cache.len(),
-                )?;
+                self.ohlc_index_map
+                    .try_append_observation(range.from(), observation_index)?;
+                self.rsi_index_map
+                    .try_append_observation(range.from(), self.rsi_render_cache.len())?;
                 self.ohlc_render_cache.update(observation.clone())?;
                 self.rsi_render_cache.update(rsi_observation.clone())?;
             }
