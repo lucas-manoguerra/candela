@@ -89,7 +89,7 @@ mod tests {
         let upper = pane(1, 3.0, 80.0);
         let lower = pane(2, 1.0, 48.0);
         let (next_upper, next_lower) =
-            resize_adjacent_panes(upper, lower, 300.0, 180.0, 40.0).unwrap();
+            resize_adjacent_panes(upper, lower, 344.0, 136.0, 40.0).unwrap();
 
         assert_eq!(next_upper.id(), upper.id());
         assert_eq!(next_lower.id(), lower.id());
