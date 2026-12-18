@@ -8,7 +8,7 @@ use std::{
 use candela_chart::{
     layout::LayoutOptions,
     render::{CandlePaint, CandlestickSceneBuilder, CandlestickStyle, Color, RenderScene, Stroke},
-    scale::PriceTransform,
+    scale::{PriceCoordinate, PriceTransform, ScreenCoordinate},
 };
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
@@ -21,7 +21,9 @@ use gpui::{
 
 use super::{
     crosshair::ChartCrosshairState,
-    crosshair_price_marker, crosshair_time_marker, gpui_renderer,
+    crosshair_price_marker, crosshair_time_marker,
+    drawings::{ChartDrawingState, DrawingTool},
+    gpui_renderer,
     price_scale::{ChartPriceScaleState, ChartScrollInput},
     rsi_pane,
     viewport::{ChartViewportState, PlotBounds},
@@ -57,9 +59,11 @@ pub(crate) struct ChartWorkspacePanel {
     viewport_state: Rc<RefCell<ChartViewportState>>,
     price_scale_state: Rc<RefCell<ChartPriceScaleState>>,
     crosshair_state: Rc<RefCell<ChartCrosshairState>>,
+    drawing_state: Rc<RefCell<ChartDrawingState>>,
     chart_data: Rc<RefCell<Option<ChartWorkspaceData>>>,
     axis_visibility: Rc<Cell<ChartAxisVisibility>>,
     pane_resize_drag: Option<PaneResizeDrag>,
+    drawing_drag: bool,
 }
 
 impl ChartWorkspacePanel {
@@ -76,9 +80,11 @@ impl ChartWorkspacePanel {
             viewport_state: Rc::new(RefCell::new(ChartViewportState::default())),
             price_scale_state: Rc::new(RefCell::new(ChartPriceScaleState::default())),
             crosshair_state: Rc::new(RefCell::new(ChartCrosshairState::default())),
+            drawing_state: Rc::new(RefCell::new(ChartDrawingState::default())),
             chart_data: Rc::new(RefCell::new(chart_data)),
             axis_visibility: Rc::new(Cell::new(ChartAxisVisibility::default())),
             pane_resize_drag: None,
+            drawing_drag: false,
         }
     }
 }
@@ -131,6 +137,8 @@ impl Render for ChartWorkspacePanel {
         let viewport_state = Rc::clone(&self.viewport_state);
         let price_scale_state = Rc::clone(&self.price_scale_state);
         let crosshair_state = Rc::clone(&self.crosshair_state);
+        let drawing_state = Rc::clone(&self.drawing_state);
+        let drawing_tool = drawing_state.borrow().tool();
         div()
             .size_full()
             .flex()
@@ -187,6 +195,21 @@ impl Render for ChartWorkspacePanel {
                                 }),
                             ),
                     )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(if drawing_tool == DrawingTool::HorizontalLine { "Horizontal line (active)" } else { "Horizontal line" })
+                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                this.drawing_state.borrow_mut().toggle_horizontal_line();
+                                cx.notify();
+                            })),
+                    )
+                    .child(div().text_xs().child(if drawing_tool == DrawingTool::TrendLine { "Trend line (active)" } else { "Trend line" }).on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { this.drawing_state.borrow_mut().set_tool(DrawingTool::TrendLine); cx.notify(); })))
+                    .child(div().text_xs().child(if drawing_tool == DrawingTool::Ray { "Ray (active)" } else { "Ray" }).on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { this.drawing_state.borrow_mut().set_tool(DrawingTool::Ray); cx.notify(); })))
+                    .child(div().text_xs().child(if drawing_tool == DrawingTool::Rectangle { "Rectangle (active)" } else { "Rectangle" }).on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { this.drawing_state.borrow_mut().set_tool(DrawingTool::Rectangle); cx.notify(); })))
+                    .child(div().text_xs().child("Deshacer dibujo").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().undo() { cx.notify(); } })))
+                    .child(div().text_xs().child("Rehacer").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().redo() { cx.notify(); } })))
+                    .child(div().text_xs().child("Eliminar seleccionado").on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| { if this.drawing_state.borrow_mut().remove_selected() { cx.notify(); } })))
                     .child(
                         div()
                             .text_xs()
@@ -279,6 +302,7 @@ impl Render for ChartWorkspacePanel {
                     let mut state = viewport_state.borrow_mut();
                     let mut price_state = price_scale_state.borrow_mut();
                     let mut crosshair = crosshair_state.borrow_mut();
+                    let mut drawings = drawing_state.borrow_mut();
                     build_demo_scene_with_text_measure(
                         CanvasGeometry {
                             width: f64::from(bounds.size.width),
@@ -291,6 +315,7 @@ impl Render for ChartWorkspacePanel {
                             viewport: &mut state,
                             price_scale: &mut price_state,
                             crosshair: &mut crosshair,
+                            drawings: &mut drawings,
                             axis_visibility: axis_visibility_state.get(),
                         },
                         |content, size| {
@@ -310,6 +335,33 @@ impl Render for ChartWorkspacePanel {
                         cx.notify();
                         return;
                     }
+                    if matches!(this.drawing_state.borrow().tool(), DrawingTool::TrendLine | DrawingTool::Ray | DrawingTool::Rectangle) {
+                        let Some(bounds) = this.viewport_state.borrow().plot_bounds() else { return };
+                        if !bounds.contains(x, y) { return; }
+                        let (Some(scale), Some(viewport)) = (this.price_scale_state.borrow().scale(), this.viewport_state.borrow().viewport()) else { return; };
+                        let Ok(screen) = ScreenCoordinate::new(x - bounds.x) else { return; };
+                        let Ok(logical) = viewport.transform().screen_to_logical(screen) else { return; };
+                        let Ok(coordinate) = PriceCoordinate::new(y - bounds.y) else { return; };
+                        let Ok(price) = scale.coordinate_to_price(coordinate, &PriceTransform::normal()) else { return; };
+                        if let Some(anchor) = super::drawing_geometry::DrawingAnchor::new(logical.get(), price) { this.drawing_state.borrow_mut().place_geometric_anchor(anchor); cx.notify(); }
+                        return;
+                    }
+                    if this.drawing_state.borrow().tool() == DrawingTool::HorizontalLine {
+                        let Some(bounds) = this.viewport_state.borrow().plot_bounds() else { return };
+                        if !bounds.contains(x, y) { return; }
+                        let Some(scale) = this.price_scale_state.borrow().scale() else { return };
+                        let Ok(coordinate) = PriceCoordinate::new(y - bounds.y) else { return };
+                        let Ok(price) = scale.coordinate_to_price(coordinate, &PriceTransform::normal()) else { return };
+                        if this.drawing_state.borrow_mut().add_horizontal_line(price) { cx.notify(); }
+                        return;
+                    }
+                    if let (Some(bounds), Some(scale)) = (this.viewport_state.borrow().plot_bounds(), this.price_scale_state.borrow().scale()) && bounds.contains(x, y) {
+                        let changed = this.drawing_state.borrow_mut().select_nearest(y, bounds.y, &scale);
+                        this.drawing_drag = this.drawing_state.borrow().has_selection();
+                        if this.drawing_drag { this.drawing_state.borrow_mut().begin_edit(); }
+                        if changed { cx.notify(); }
+                        return;
+                    }
                     let mut chart_data = this.chart_data.borrow_mut();
                     let Some(data) = chart_data.as_mut() else { return };
                     let Ok(price_state) = data.price_scale_state_mut() else { return };
@@ -320,6 +372,14 @@ impl Render for ChartWorkspacePanel {
                 let x = f64::from(f32::from(event.position.x));
                 let y = f64::from(f32::from(event.position.y));
                 if event.pressed_button == Some(MouseButton::Left) {
+                    if this.drawing_drag {
+                        let Some(bounds) = this.viewport_state.borrow().plot_bounds() else { return };
+                        let Some(scale) = this.price_scale_state.borrow().scale() else { return };
+                        let Ok(coordinate) = PriceCoordinate::new(y - bounds.y) else { return };
+                        let Ok(price) = scale.coordinate_to_price(coordinate, &PriceTransform::normal()) else { return };
+                        if this.drawing_state.borrow_mut().update_selected_price(price) { cx.notify(); }
+                        return;
+                    }
                     if let Some(drag) = this.pane_resize_drag {
                         let delta_y = y - drag.start_y;
                         if delta_y.is_finite() && delta_y.abs() > f64::EPSILON {
@@ -361,6 +421,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.drawing_drag { this.drawing_drag = false; cx.notify(); return; }
                     if this.pane_resize_drag.take().is_some() { cx.notify(); return; }
                     if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
@@ -374,6 +435,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.drawing_drag { this.drawing_drag = false; cx.notify(); return; }
                     if this.pane_resize_drag.take().is_some() { cx.notify(); return; }
                     if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
@@ -386,6 +448,7 @@ impl Render for ChartWorkspacePanel {
             )
             .on_mouse_exit(cx.listener(|this, _: &MouseExitEvent, _, cx| {
                 this.pane_resize_drag = None;
+                this.drawing_drag = false;
                 let mut chart_data = this.chart_data.borrow_mut();
                 if this.price_scale_state.borrow().has_active_drag()
                     && let Some(data) = chart_data.as_mut()
@@ -429,6 +492,7 @@ struct ChartSceneState<'a> {
     viewport: &'a mut ChartViewportState,
     price_scale: &'a mut ChartPriceScaleState,
     crosshair: &'a mut ChartCrosshairState,
+    drawings: &'a mut ChartDrawingState,
     axis_visibility: ChartAxisVisibility,
 }
 
@@ -457,6 +521,7 @@ fn build_demo_scene(
             viewport: viewport_state,
             price_scale: price_scale_state,
             crosshair: crosshair_state,
+            drawings: &mut ChartDrawingState::default(),
             axis_visibility: ChartAxisVisibility::default(),
         },
         |content, size| Some(content.chars().count() as f64 * size * 0.6),
@@ -653,6 +718,10 @@ fn build_demo_scene_with_text_measure(
         return RenderScene::new();
     }
 
+    state
+        .drawings
+        .append_scene(&mut scene, price_pane, &value_scale, horizontal);
+
     let crosshair_index = state
         .crosshair
         .location()
@@ -754,6 +823,7 @@ mod demo_scene_tests {
                 viewport: &mut ChartViewportState::default(),
                 price_scale: &mut ChartPriceScaleState::default(),
                 crosshair: &mut ChartCrosshairState::default(),
+                drawings: &mut ChartDrawingState::default(),
                 axis_visibility,
             },
             |content, size| Some(content.chars().count() as f64 * size * 0.5),
@@ -778,6 +848,7 @@ mod demo_scene_tests {
                 viewport,
                 price_scale,
                 crosshair,
+                drawings: &mut ChartDrawingState::default(),
                 axis_visibility: ChartAxisVisibility::default(),
             },
             |content, size| Some(content.chars().count() as f64 * size * 0.5),
