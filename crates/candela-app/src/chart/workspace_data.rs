@@ -25,12 +25,14 @@ const DEMO_PRICE_MIN_MOVE: f64 = 0.01;
 /// Owns semantic series state and revision-keyed renderer snapshots for one chart.
 /// ChartModel is authoritative; buffers below are immutable paint caches rebuilt only
 /// after a committed data revision, never during a canvas paint.
+/// The shared-domain snapshot is refreshed with those caches, avoiding a full-domain clone per frame.
 pub(crate) struct ChartWorkspaceData {
     chart: ChartModel,
     ohlc_series: SeriesHandle,
     rsi_series: SeriesHandle,
     price_scale_id: PriceScaleId,
     rsi_price_scale_id: PriceScaleId,
+    shared_time_domain_cache: SharedTimeDomain,
     ohlc_render_cache: SeriesBuffer<Ohlc>,
     ohlc_index_map: SeriesIndexMap,
     rsi_render_cache: SeriesBuffer<FiniteValue>,
@@ -78,12 +80,11 @@ impl ChartWorkspaceData {
         )?;
         chart.set_scalar_data(rsi_series, rsi.observations().to_vec())?;
 
+        let shared_time_domain_cache = chart.data().shared_time_domain().clone();
         let empty_ohlc = SeriesBuffer::<Ohlc>::new();
         let empty_rsi = SeriesBuffer::<FiniteValue>::new();
-        let empty_ohlc_index_map =
-            SeriesIndexMap::new(&empty_ohlc, chart.data().shared_time_domain())?;
-        let empty_rsi_index_map =
-            SeriesIndexMap::new(&empty_rsi, chart.data().shared_time_domain())?;
+        let empty_ohlc_index_map = SeriesIndexMap::new(&empty_ohlc, &shared_time_domain_cache)?;
+        let empty_rsi_index_map = SeriesIndexMap::new(&empty_rsi, &shared_time_domain_cache)?;
         let mut data = Self {
             last_viewport_revision: chart.data_revision(),
             last_visibility_revision: chart.visibility_revision(),
@@ -93,6 +94,7 @@ impl ChartWorkspaceData {
             rsi_series,
             price_scale_id,
             rsi_price_scale_id: rsi_scale_id,
+            shared_time_domain_cache,
             ohlc_render_cache: empty_ohlc,
             ohlc_index_map: empty_ohlc_index_map,
             rsi_render_cache: empty_rsi,
@@ -124,18 +126,18 @@ impl ChartWorkspaceData {
     }
 
     pub(crate) fn shared_time_domain(&self) -> &SharedTimeDomain {
-        self.chart.data().shared_time_domain()
+        &self.shared_time_domain_cache
     }
 
     pub(crate) fn recalculate_price_scale_auto_ranges(
         &mut self,
         viewport: &ChartViewportState,
     ) -> Result<bool, ChartWorkspaceDataError> {
+        self.refresh_render_cache()?;
         let Some(horizontal) = viewport.viewport() else {
             return Ok(false);
         };
-        let domain = self.chart.data().shared_time_domain().clone();
-        let time_scale = TimeScale::new(&domain, &horizontal)?;
+        let time_scale = TimeScale::new(&self.shared_time_domain_cache, &horizontal)?;
         let visible_series = self.chart.visible_series_in_order().collect::<Vec<_>>();
         let updates = self.chart.recalculate_price_scale_auto_ranges(
             &time_scale,
@@ -258,7 +260,7 @@ impl ChartWorkspaceData {
             self.chart
                 .set_scalar_data(self.rsi_series, rsi.observations().to_vec())?;
         }
-        let domain = self.chart.data().shared_time_domain();
+        let domain = self.chart.data().shared_time_domain().clone();
         let rsi = self
             .chart
             .data()
@@ -267,8 +269,9 @@ impl ChartWorkspaceData {
 
         self.ohlc_render_cache.replace_all(ohlc)?;
         self.rsi_render_cache.replace_all(rsi.to_vec())?;
-        self.ohlc_index_map = SeriesIndexMap::new(&self.ohlc_render_cache, domain)?;
-        self.rsi_index_map = SeriesIndexMap::new(&self.rsi_render_cache, domain)?;
+        self.ohlc_index_map = SeriesIndexMap::new(&self.ohlc_render_cache, &domain)?;
+        self.rsi_index_map = SeriesIndexMap::new(&self.rsi_render_cache, &domain)?;
+        self.shared_time_domain_cache = domain;
         self.rendered_data_revision = self.chart.data_revision();
         Ok(())
     }
@@ -373,6 +376,7 @@ mod tests {
             data.ohlc_series().len()
         );
         assert_eq!(data.rsi_series().len(), data.ohlc_series().len());
+        assert_eq!(data.shared_time_domain().len(), data.ohlc_series().len());
         assert_eq!(
             data.rsi_index_map().observation_count(),
             data.rsi_series().len()
@@ -457,6 +461,7 @@ mod tests {
             42.0
         );
         assert_eq!(data.rsi_series().len(), data.ohlc_series().len());
+        assert_eq!(data.shared_time_domain().len(), data.ohlc_series().len());
         assert_eq!(data.rendered_data_revision, data.chart.data_revision());
     }
 
