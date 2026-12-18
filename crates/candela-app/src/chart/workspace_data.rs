@@ -7,7 +7,7 @@ use candela_chart::{
     },
     data::{DataError, Observation, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
     indicators::IncrementalRelativeStrengthIndex,
-    layout::{ChartLayout, LayoutOptions, PaneSpec},
+    layout::{ChartLayout, LayoutOptions, PaneId, PaneSpec},
     render::ChartVisibilityInvalidation,
     scale::{PriceScaleRange, PriceScaleState, TimeScale, TimeScaleError},
     values::{FiniteValue, Ohlc},
@@ -36,6 +36,8 @@ pub(crate) struct ChartWorkspaceData {
     rsi_series: SeriesHandle,
     price_scale_id: PriceScaleId,
     rsi_price_scale_id: PriceScaleId,
+    price_pane_id: PaneId,
+    rsi_pane_id: PaneId,
     shared_time_domain_cache: SharedTimeDomain,
     ohlc_render_cache: SeriesBuffer<Ohlc>,
     ohlc_index_map: SeriesIndexMap,
@@ -101,6 +103,8 @@ impl ChartWorkspaceData {
             rsi_series,
             price_scale_id,
             rsi_price_scale_id: rsi_scale_id,
+            price_pane_id: primary_pane,
+            rsi_pane_id: rsi_pane,
             shared_time_domain_cache,
             ohlc_render_cache: empty_ohlc,
             ohlc_index_map: empty_ohlc_index_map,
@@ -153,6 +157,39 @@ impl ChartWorkspaceData {
             0.0,
         )?;
         Ok(!updates.is_empty())
+    }
+
+    pub(crate) fn resize_adjacent_panes(
+        &mut self,
+        upper_height: f64,
+        lower_height: f64,
+        delta_y: f64,
+    ) -> Result<(f64, f64), ChartWorkspaceDataError> {
+        let upper = *self
+            .chart
+            .panes()
+            .pane(self.price_pane_id)
+            .map_err(|error| ChartWorkspaceDataError::Chart(ChartError::Pane(error)))?;
+        let lower = *self
+            .chart
+            .panes()
+            .pane(self.rsi_pane_id)
+            .map_err(|error| ChartWorkspaceDataError::Chart(ChartError::Pane(error)))?;
+        let (upper, lower) = super::pane_resize::resize_adjacent_panes(
+            upper,
+            lower,
+            upper_height,
+            lower_height,
+            delta_y,
+        )
+        .map_err(|error| ChartWorkspaceDataError::PaneResize(error.to_string()))?;
+        let total_flexible = upper_height - upper.min_height() + lower_height - lower.min_height();
+        let total_weight = upper.weight() + lower.weight();
+        let next_upper_height = upper.min_height() + total_flexible * upper.weight() / total_weight;
+        let next_lower_height = lower.min_height() + total_flexible * lower.weight() / total_weight;
+        self.chart.set_pane_spec(upper)?;
+        self.chart.set_pane_spec(lower)?;
+        Ok((next_upper_height, next_lower_height))
     }
 
     pub(crate) fn compute_layout(
@@ -423,6 +460,8 @@ pub(crate) enum ChartWorkspaceDataError {
     Projection(#[from] MarketSeriesProjectionError),
     #[error(transparent)]
     Chart(#[from] ChartError),
+    #[error("pane resize failed: {0}")]
+    PaneResize(String),
     #[error(transparent)]
     Data(#[from] DataError),
     #[error(transparent)]

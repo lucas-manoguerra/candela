@@ -27,12 +27,20 @@ use super::{
 
 pub(crate) const CHART_PANEL: &str = "CandelaChartWorkspace";
 
+#[derive(Clone, Copy, Debug)]
+struct PaneResizeDrag {
+    start_y: f64,
+    upper_height: f64,
+    lower_height: f64,
+}
+
 pub(crate) struct ChartWorkspacePanel {
     focus_handle: FocusHandle,
     viewport_state: Rc<RefCell<ChartViewportState>>,
     price_scale_state: Rc<RefCell<ChartPriceScaleState>>,
     crosshair_state: Rc<RefCell<ChartCrosshairState>>,
     chart_data: Rc<RefCell<Option<ChartWorkspaceData>>>,
+    pane_resize_drag: Option<PaneResizeDrag>,
 }
 
 impl ChartWorkspacePanel {
@@ -50,6 +58,7 @@ impl ChartWorkspacePanel {
             price_scale_state: Rc::new(RefCell::new(ChartPriceScaleState::default())),
             crosshair_state: Rc::new(RefCell::new(ChartCrosshairState::default())),
             chart_data: Rc::new(RefCell::new(chart_data)),
+            pane_resize_drag: None,
         }
     }
 }
@@ -200,18 +209,38 @@ impl Render for ChartWorkspacePanel {
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
                     let x = f64::from(f32::from(event.position.x));
                     let y = f64::from(f32::from(event.position.y));
+                    if let Some((divider_y, upper_height, lower_height)) = this.price_scale_state.borrow().divider_geometry()
+                        && (y - divider_y).abs() <= 7.0 {
+                        this.pane_resize_drag = Some(PaneResizeDrag { start_y: y, upper_height, lower_height });
+                        cx.notify();
+                        return;
+                    }
                     let mut chart_data = this.chart_data.borrow_mut();
                     let Some(data) = chart_data.as_mut() else { return };
                     let Ok(price_state) = data.price_scale_state_mut() else { return };
-                    if this.price_scale_state.borrow_mut().begin_drag(x, y, price_state) {
-                        cx.notify();
-                    }
+                    if this.price_scale_state.borrow_mut().begin_drag(x, y, price_state) { cx.notify(); }
                 }),
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 let x = f64::from(f32::from(event.position.x));
                 let y = f64::from(f32::from(event.position.y));
                 if event.pressed_button == Some(MouseButton::Left) {
+                    if let Some(drag) = this.pane_resize_drag {
+                        let delta_y = y - drag.start_y;
+                        if delta_y.is_finite() && delta_y.abs() > f64::EPSILON {
+                            let mut chart_data = this.chart_data.borrow_mut();
+                            if let Some(data) = chart_data.as_mut() {
+                                match data.resize_adjacent_panes(drag.upper_height, drag.lower_height, delta_y) {
+                                    Ok((upper_height, lower_height)) => {
+                                        this.pane_resize_drag = Some(PaneResizeDrag { start_y: y, upper_height, lower_height });
+                                        cx.notify();
+                                    }
+                                    Err(error) => tracing::warn!(%error, "failed to resize chart panes"),
+                                }
+                            }
+                        }
+                        return;
+                    }
                     let mut chart_data = this.chart_data.borrow_mut();
                     let Some(data) = chart_data.as_mut() else { return };
                     let Ok(price_state) = data.price_scale_state_mut() else { return };
@@ -237,6 +266,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.pane_resize_drag.take().is_some() { cx.notify(); return; }
                     if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
                     let Some(data) = chart_data.as_mut() else { return };
@@ -249,6 +279,7 @@ impl Render for ChartWorkspacePanel {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.pane_resize_drag.take().is_some() { cx.notify(); return; }
                     if !this.price_scale_state.borrow().has_active_drag() { return; }
                     let mut chart_data = this.chart_data.borrow_mut();
                     let Some(data) = chart_data.as_mut() else { return };
@@ -259,6 +290,7 @@ impl Render for ChartWorkspacePanel {
                 }),
             )
             .on_mouse_exit(cx.listener(|this, _: &MouseExitEvent, _, cx| {
+                this.pane_resize_drag = None;
                 let mut chart_data = this.chart_data.borrow_mut();
                 if this.price_scale_state.borrow().has_active_drag()
                     && let Some(data) = chart_data.as_mut()
@@ -411,6 +443,26 @@ fn build_demo_scene_with_text_measure(
         width: rsi_pane.plot().width(),
         height: rsi_pane.plot().height(),
     };
+    let price_pane_bounds = price_pane.bounds();
+    let rsi_pane_bounds = rsi_pane.bounds();
+    let divider_upper_bounds = PlotBounds {
+        x: origin_x + price_pane_bounds.x(),
+        y: origin_y + price_pane_bounds.y(),
+        width: price_pane_bounds.width(),
+        height: price_pane_bounds.height(),
+    };
+    let divider_lower_bounds = PlotBounds {
+        x: origin_x + rsi_pane_bounds.x(),
+        y: origin_y + rsi_pane_bounds.y(),
+        width: rsi_pane_bounds.width(),
+        height: rsi_pane_bounds.height(),
+    };
+    if !state
+        .price_scale
+        .update_divider_geometry(divider_upper_bounds, divider_lower_bounds)
+    {
+        return scene;
+    }
     if (state.price_scale.geometry_changed(plot_bounds, axis_bounds)
         || state
             .price_scale
