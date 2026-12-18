@@ -9,6 +9,7 @@ mod demo_market_series;
 mod gpui_renderer;
 mod indicator_series;
 mod market_series;
+#[allow(dead_code)]
 mod pane_resize;
 mod panel;
 mod price_scale;
