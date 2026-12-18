@@ -8,9 +8,10 @@ use candela_chart::{
         PriceAxisSceneStyle, RenderScene, Stroke, TimeAxisSceneBuilder, TimeAxisSceneStyle,
     },
     scale::{
-        PriceAxisLabel, PriceAxisLabelLayout, PriceCoordinate, PriceScale, PriceTickMarkBuilder,
-        PriceTransform, ScreenCoordinate, TimeAxisLabel, TimeAxisLabelLayout, TimeScale,
-        TimeTickCandidateGenerator, TimeTickMarkBuilder, TimeTickPoint, TimeTickWeight,
+        PriceAxisLabel, PriceAxisLabelLayout, PriceCoordinate, PriceScale, PriceScaleMode,
+        PriceScaleOptions, PriceScaleRange, PriceTickMarkBuilder, PriceTransform, ScreenCoordinate,
+        TimeAxisLabel, TimeAxisLabelLayout, TimeScale, TimeTickCandidateGenerator,
+        TimeTickMarkBuilder, TimeTickPoint, TimeTickWeight,
     },
 };
 
@@ -19,12 +20,14 @@ const AXIS_LAYER: i32 = 20;
 const AXIS_FONT_SIZE: f64 = 10.0;
 const MIN_PRICE_TICK_SPACING: f64 = 42.0;
 const MIN_TIME_TICK_SPACING: f64 = 84.0;
+const MIN_RSI_TICK_SPACING: f64 = 24.0;
 
 pub(crate) struct ChartAxesInput<'a> {
     pub(crate) layout: &'a ChartLayout,
     pub(crate) price_pane: &'a PaneLayout,
     pub(crate) rsi_pane: &'a PaneLayout,
     pub(crate) price_scale: PriceScale,
+    pub(crate) rsi_price_range: Option<PriceScaleRange>,
     pub(crate) viewport: candela_chart::scale::HorizontalViewport,
     pub(crate) domain: &'a SharedTimeDomain,
 }
@@ -39,6 +42,7 @@ pub(crate) fn append_chart_axes(
         price_pane,
         rsi_pane,
         price_scale,
+        rsi_price_range,
         viewport,
         domain,
     } = input;
@@ -99,6 +103,62 @@ pub(crate) fn append_chart_axes(
         AXIS_LAYER,
     )
     .map_err(|error| anyhow!(error))?;
+
+    let rsi_ticks = if let Some(range) = rsi_price_range {
+        let rsi_scale = PriceScale::new(
+            rsi_pane.plot().height(),
+            range,
+            PriceScaleOptions::new(PriceScaleMode::Normal),
+        )
+        .map_err(|error| anyhow!(error))?;
+        let mut builder = PriceTickMarkBuilder::new();
+        let marks = builder
+            .rebuild(
+                &rsi_scale,
+                &PriceTransform::normal(),
+                1.0,
+                MIN_RSI_TICK_SPACING,
+            )
+            .map_err(|error| anyhow!(error))?
+            .to_vec();
+        let mut labels = marks
+            .iter()
+            .map(|mark| {
+                PriceAxisLabel::new(mark.coordinate(), 12.0, 12.0).map_err(|error| anyhow!(error))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut label_layout = PriceAxisLabelLayout::new();
+        label_layout
+            .layout(
+                &mut labels,
+                &rsi_scale,
+                PriceCoordinate::new(rsi_scale.height() / 2.0).map_err(|error| anyhow!(error))?,
+            )
+            .map_err(|error| anyhow!(error))?;
+        let texts = marks
+            .iter()
+            .map(|mark| format!("{:.0}", mark.logical()))
+            .collect::<Vec<_>>();
+        let widths = texts
+            .iter()
+            .map(|text| {
+                measure_text(text, AXIS_FONT_SIZE)
+                    .unwrap_or(AXIS_FONT_SIZE * text.len() as f64 * 0.58)
+            })
+            .collect::<Vec<_>>();
+        let style = PriceAxisSceneStyle::new(baseline, tick, text_color, AXIS_FONT_SIZE, 4.0, 5.0)
+            .map_err(|error| anyhow!(error))?;
+        PriceAxisSceneBuilder::append(
+            scene,
+            PriceAxisSceneInput::new(rsi_pane, &marks, &labels, &texts, &widths),
+            style,
+            AXIS_LAYER,
+        )
+        .map_err(|error| anyhow!(error))?;
+        marks
+    } else {
+        Vec::new()
+    };
 
     let time_scale = TimeScale::new(domain, &viewport).map_err(|error| anyhow!(error))?;
     let mut time_points = Vec::with_capacity(domain.len());
@@ -173,9 +233,13 @@ pub(crate) fn append_chart_axes(
         .iter()
         .map(|mark| mark.coordinate())
         .collect::<Vec<_>>();
+    let rsi_grid = rsi_ticks
+        .iter()
+        .map(|mark| mark.coordinate())
+        .collect::<Vec<_>>();
     let pane_grid = [
         PaneGridTicks::new(price_pane.id(), price_grid, time_grid.clone()),
-        PaneGridTicks::new(rsi_pane.id(), Vec::new(), time_grid),
+        PaneGridTicks::new(rsi_pane.id(), rsi_grid, time_grid),
     ];
     let grid_stroke =
         Stroke::new(Color::rgba(100, 112, 128, 42), 1.0).map_err(|error| anyhow!(error))?;

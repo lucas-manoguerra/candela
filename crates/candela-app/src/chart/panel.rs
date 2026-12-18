@@ -509,6 +509,11 @@ fn build_demo_scene_with_text_measure(
             price_pane,
             rsi_pane,
             price_scale: value_scale,
+            rsi_price_range: state
+                .data
+                .rsi_price_scale_state()
+                .ok()
+                .and_then(|scale| scale.range()),
             viewport,
             domain: &domain,
         },
@@ -841,6 +846,9 @@ mod demo_scene_tests {
             .collect::<Vec<_>>();
 
         assert!(labels.contains(&"RSI 14"));
+        assert!(labels.contains(&"0"));
+        assert!(labels.contains(&"50"));
+        assert!(labels.contains(&"100"));
         assert!(labels.contains(&"30"));
         assert!(labels.contains(&"70"));
         assert!(labels.iter().any(|label| label.starts_with("2025-")));
