@@ -2,6 +2,7 @@
 
 pub(crate) use candela_chart::render::RenderScene;
 
+mod axes;
 mod crosshair;
 mod crosshair_price_marker;
 mod crosshair_time_marker;
