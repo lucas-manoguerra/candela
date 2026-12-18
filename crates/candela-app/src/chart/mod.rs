@@ -19,3 +19,6 @@ mod viewport;
 mod workspace_data;
 
 pub(crate) use panel::{CHART_PANEL, ChartWorkspacePanel};
+#[allow(dead_code)]
+// Public geometry foundation is wired into the drawing state in the next integration block.
+pub mod drawing_geometry;
