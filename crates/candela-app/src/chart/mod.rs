@@ -7,6 +7,7 @@ mod crosshair;
 mod crosshair_price_marker;
 mod crosshair_time_marker;
 mod demo_market_series;
+mod drawings;
 mod gpui_renderer;
 mod indicator_series;
 mod market_series;

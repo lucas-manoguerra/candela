@@ -150,6 +150,10 @@ impl ChartViewportState {
             .is_ok()
     }
 
+    pub(crate) fn plot_bounds(&self) -> Option<PlotBounds> {
+        self.plot_bounds
+    }
+
     pub(crate) fn viewport(&self) -> Option<HorizontalViewport> {
         self.viewport
     }

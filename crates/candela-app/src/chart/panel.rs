@@ -8,7 +8,7 @@ use std::{
 use candela_chart::{
     layout::LayoutOptions,
     render::{CandlePaint, CandlestickSceneBuilder, CandlestickStyle, Color, RenderScene, Stroke},
-    scale::PriceTransform,
+    scale::{PriceCoordinate, PriceTransform},
 };
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
@@ -21,7 +21,9 @@ use gpui::{
 
 use super::{
     crosshair::ChartCrosshairState,
-    crosshair_price_marker, crosshair_time_marker, gpui_renderer,
+    crosshair_price_marker, crosshair_time_marker,
+    drawings::{ChartDrawingState, DrawingTool},
+    gpui_renderer,
     price_scale::{ChartPriceScaleState, ChartScrollInput},
     rsi_pane,
     viewport::{ChartViewportState, PlotBounds},
@@ -57,6 +59,7 @@ pub(crate) struct ChartWorkspacePanel {
     viewport_state: Rc<RefCell<ChartViewportState>>,
     price_scale_state: Rc<RefCell<ChartPriceScaleState>>,
     crosshair_state: Rc<RefCell<ChartCrosshairState>>,
+    drawing_state: Rc<RefCell<ChartDrawingState>>,
     chart_data: Rc<RefCell<Option<ChartWorkspaceData>>>,
     axis_visibility: Rc<Cell<ChartAxisVisibility>>,
     pane_resize_drag: Option<PaneResizeDrag>,
@@ -76,6 +79,7 @@ impl ChartWorkspacePanel {
             viewport_state: Rc::new(RefCell::new(ChartViewportState::default())),
             price_scale_state: Rc::new(RefCell::new(ChartPriceScaleState::default())),
             crosshair_state: Rc::new(RefCell::new(ChartCrosshairState::default())),
+            drawing_state: Rc::new(RefCell::new(ChartDrawingState::default())),
             chart_data: Rc::new(RefCell::new(chart_data)),
             axis_visibility: Rc::new(Cell::new(ChartAxisVisibility::default())),
             pane_resize_drag: None,
@@ -131,6 +135,8 @@ impl Render for ChartWorkspacePanel {
         let viewport_state = Rc::clone(&self.viewport_state);
         let price_scale_state = Rc::clone(&self.price_scale_state);
         let crosshair_state = Rc::clone(&self.crosshair_state);
+        let drawing_state = Rc::clone(&self.drawing_state);
+        let drawing_tool = drawing_state.borrow().tool();
         div()
             .size_full()
             .flex()
@@ -186,6 +192,23 @@ impl Render for ChartWorkspacePanel {
                                     }
                                 }),
                             ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child(if drawing_tool == DrawingTool::HorizontalLine { "Horizontal line (active)" } else { "Horizontal line" })
+                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                this.drawing_state.borrow_mut().toggle_horizontal_line();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child("Deshacer dibujo")
+                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                if this.drawing_state.borrow_mut().remove_last() { cx.notify(); }
+                            })),
                     )
                     .child(
                         div()
@@ -279,6 +302,7 @@ impl Render for ChartWorkspacePanel {
                     let mut state = viewport_state.borrow_mut();
                     let mut price_state = price_scale_state.borrow_mut();
                     let mut crosshair = crosshair_state.borrow_mut();
+                    let mut drawings = drawing_state.borrow_mut();
                     build_demo_scene_with_text_measure(
                         CanvasGeometry {
                             width: f64::from(bounds.size.width),
@@ -291,6 +315,7 @@ impl Render for ChartWorkspacePanel {
                             viewport: &mut state,
                             price_scale: &mut price_state,
                             crosshair: &mut crosshair,
+                            drawings: &mut drawings,
                             axis_visibility: axis_visibility_state.get(),
                         },
                         |content, size| {
@@ -308,6 +333,15 @@ impl Render for ChartWorkspacePanel {
                         && (y - divider_y).abs() <= 7.0 {
                         this.pane_resize_drag = Some(PaneResizeDrag { start_y: y, upper_height, lower_height });
                         cx.notify();
+                        return;
+                    }
+                    if this.drawing_state.borrow().tool() == DrawingTool::HorizontalLine {
+                        let Some(bounds) = this.viewport_state.borrow().plot_bounds() else { return };
+                        if !bounds.contains(x, y) { return; }
+                        let Some(scale) = this.price_scale_state.borrow().scale() else { return };
+                        let Ok(coordinate) = PriceCoordinate::new(y - bounds.y) else { return };
+                        let Ok(price) = scale.coordinate_to_price(coordinate, &PriceTransform::normal()) else { return };
+                        if this.drawing_state.borrow_mut().add_horizontal_line(price) { cx.notify(); }
                         return;
                     }
                     let mut chart_data = this.chart_data.borrow_mut();
@@ -429,6 +463,7 @@ struct ChartSceneState<'a> {
     viewport: &'a mut ChartViewportState,
     price_scale: &'a mut ChartPriceScaleState,
     crosshair: &'a mut ChartCrosshairState,
+    drawings: &'a mut ChartDrawingState,
     axis_visibility: ChartAxisVisibility,
 }
 
@@ -457,6 +492,7 @@ fn build_demo_scene(
             viewport: viewport_state,
             price_scale: price_scale_state,
             crosshair: crosshair_state,
+            drawings: &mut ChartDrawingState::default(),
             axis_visibility: ChartAxisVisibility::default(),
         },
         |content, size| Some(content.chars().count() as f64 * size * 0.6),
@@ -653,6 +689,10 @@ fn build_demo_scene_with_text_measure(
         return RenderScene::new();
     }
 
+    state
+        .drawings
+        .append_scene(&mut scene, price_pane, &value_scale);
+
     let crosshair_index = state
         .crosshair
         .location()
@@ -754,6 +794,7 @@ mod demo_scene_tests {
                 viewport: &mut ChartViewportState::default(),
                 price_scale: &mut ChartPriceScaleState::default(),
                 crosshair: &mut ChartCrosshairState::default(),
+                drawings: &mut ChartDrawingState::default(),
                 axis_visibility,
             },
             |content, size| Some(content.chars().count() as f64 * size * 0.5),
@@ -778,6 +819,7 @@ mod demo_scene_tests {
                 viewport,
                 price_scale,
                 crosshair,
+                drawings: &mut ChartDrawingState::default(),
                 axis_visibility: ChartAxisVisibility::default(),
             },
             |content, size| Some(content.chars().count() as f64 * size * 0.5),
