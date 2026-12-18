@@ -10,6 +10,7 @@ mod gpui_renderer;
 mod indicator_series;
 mod market_series;
 mod panel;
+mod pane_resize;
 mod price_scale;
 mod rsi_pane;
 mod viewport;
