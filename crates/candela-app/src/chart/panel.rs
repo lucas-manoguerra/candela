@@ -146,6 +146,50 @@ impl Render for ChartWorkspacePanel {
                     .child(
                         div()
                             .text_xs()
+                            .child("?")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    if this.viewport_state.borrow_mut().zoom_center(0.8) {
+                                        cx.notify();
+                                    }
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child("+")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    if this.viewport_state.borrow_mut().zoom_center(1.25) {
+                                        cx.notify();
+                                    }
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .child("Ajustar gr?fico")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                    let fitted = this.viewport_state.borrow_mut().fit_content();
+                                    let mut chart = this.chart_data.borrow_mut();
+                                    let reset = chart
+                                        .as_mut()
+                                        .is_some_and(|data| data.reset_price_scale_auto_scale().is_ok());
+                                    if fitted || reset {
+                                        cx.notify();
+                                    }
+                                }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
                             .child(if ohlc_visible { "Precio" } else { "Precio oculto" })
                             .on_mouse_down(
                                 MouseButton::Left,
