@@ -269,7 +269,6 @@ impl ChartWorkspaceData {
             });
 
         if can_apply_incrementally && self.apply_incremental_changes(&batch)? {
-            self.rebuild_render_index_maps()?;
             self.rendered_data_revision = self.chart.data_revision();
             return Ok(());
         }
@@ -338,6 +337,18 @@ impl ChartWorkspaceData {
                 self.rsi_render_cache.update(rsi_observation.clone())?;
             } else {
                 self.shared_time_domain_cache.insert(observation.time())?;
+                self.ohlc_index_map
+                    .try_append_shared_coordinate(range.from())?;
+                self.rsi_index_map
+                    .try_append_shared_coordinate(range.from())?;
+                self.ohlc_index_map.try_append_observation(
+                    range.from(),
+                    observation_index,
+                )?;
+                self.rsi_index_map.try_append_observation(
+                    range.from(),
+                    self.rsi_render_cache.len(),
+                )?;
                 self.ohlc_render_cache.update(observation.clone())?;
                 self.rsi_render_cache.update(rsi_observation.clone())?;
             }
