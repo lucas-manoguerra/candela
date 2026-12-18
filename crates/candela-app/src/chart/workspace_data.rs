@@ -177,6 +177,11 @@ impl ChartWorkspaceData {
         self.rsi_series
     }
 
+    pub(crate) fn reset_price_scale_auto_scale(&mut self) -> Result<(), ChartWorkspaceDataError> {
+        self.price_scale_state_mut()?.reset_auto_scale();
+        Ok(())
+    }
+
     pub(crate) fn price_scale_state(&self) -> Result<&PriceScaleState, ChartWorkspaceDataError> {
         Ok(self
             .chart
@@ -394,6 +399,38 @@ mod tests {
         assert!(range.max() > range.min());
         assert!(!data.recalculate_price_scale_auto_ranges(&viewport).unwrap());
         assert_eq!(data.price_scale_state().unwrap().range(), Some(range));
+    }
+
+    #[test]
+    fn resetting_manual_price_range_restores_chart_owned_autoscaling() {
+        let mut data = ChartWorkspaceData::new_demo().unwrap();
+        let last_index = data.shared_time_domain().last_index().unwrap();
+        let mut viewport = ChartViewportState::default();
+        assert!(viewport.update_plot(
+            PlotBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 720.0,
+                height: 420.0,
+            },
+            last_index,
+        ));
+        data.recalculate_price_scale_auto_ranges(&viewport).unwrap();
+        let automatic_range = data.price_scale_state().unwrap().range().unwrap();
+        data.price_scale_state_mut()
+            .unwrap()
+            .set_manual_range(PriceScaleRange::new(1.0, 2.0).unwrap());
+        assert_eq!(
+            data.price_scale_state().unwrap().range(),
+            Some(PriceScaleRange::new(1.0, 2.0).unwrap())
+        );
+        data.reset_price_scale_auto_scale().unwrap();
+        assert!(data.price_scale_state().unwrap().is_auto_scale_enabled());
+        assert!(data.recalculate_price_scale_auto_ranges(&viewport).unwrap());
+        assert_eq!(
+            data.price_scale_state().unwrap().range(),
+            Some(automatic_range)
+        );
     }
 
     #[test]

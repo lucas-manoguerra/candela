@@ -82,6 +82,11 @@ impl Render for ChartWorkspacePanel {
             .as_ref()
             .map(|data| data.label().to_owned())
             .unwrap_or_else(|| "No se pudo inicializar el modelo del grafico".to_owned());
+        let auto_scale_enabled = chart_data
+            .borrow()
+            .as_ref()
+            .and_then(|data| data.price_scale_state().ok())
+            .is_some_and(|state| state.is_auto_scale_enabled());
         let (ohlc_visible, rsi_visible) = chart_data
             .borrow()
             .as_ref()
@@ -129,7 +134,23 @@ impl Render for ChartWorkspacePanel {
                     .child(
                         div()
                             .text_xs()
-                            .child(if rsi_visible { "● RSI 14" } else { "○ RSI 14" })
+                            .child(
+                div()
+                    .text_xs()
+                    .child(if auto_scale_enabled { "Auto" } else { "Restablecer escala" })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                            let mut chart = this.chart_data.borrow_mut();
+                            let Some(data) = chart.as_mut() else { return };
+                            match data.reset_price_scale_auto_scale() {
+                                Ok(()) => cx.notify(),
+                                Err(error) => tracing::warn!(%error, "failed to reset price autoscaling"),
+                            }
+                        }),
+                    ),
+            )
+            .child(if rsi_visible { "● RSI 14" } else { "○ RSI 14" })
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _: &MouseDownEvent, _, cx| {
