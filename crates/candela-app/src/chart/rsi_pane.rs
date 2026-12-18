@@ -9,7 +9,7 @@ use candela_chart::{
     },
     scale::{
         HorizontalScaleTransform, LogicalCoordinate, PriceScale, PriceScaleError, PriceScaleMode,
-        PriceScaleOptions, PriceScaleRange, PriceTransform, ScaleError,
+        PriceScaleOptions, PriceScaleState, PriceTransform, ScaleError,
     },
     values::FiniteValue,
 };
@@ -23,10 +23,11 @@ pub(crate) fn append(
     pane: &PaneLayout,
     series: &SeriesBuffer<FiniteValue>,
     index_map: &SeriesIndexMap,
+    price_state: &PriceScaleState,
     horizontal: HorizontalScaleTransform,
     crosshair_index: Option<LogicalIndex>,
 ) -> Result<(), RsiPaneError> {
-    let range = PriceScaleRange::new(0.0, 100.0)?;
+    let range = price_state.range().ok_or(RsiPaneError::MissingPriceRange)?;
     let scale = PriceScale::new(
         pane.plot().height(),
         range,
@@ -119,6 +120,8 @@ fn append_crosshair(
 
 #[derive(Debug, Error)]
 pub(crate) enum RsiPaneError {
+    #[error("RSI price scale has no configured range")]
+    MissingPriceRange,
     #[error(transparent)]
     Data(#[from] DataError),
     #[error(transparent)]

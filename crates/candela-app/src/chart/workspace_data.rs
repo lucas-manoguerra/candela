@@ -1,9 +1,11 @@
 //! Persistent chart-owned market and indicator data for the workspace panel.
 
 use candela_chart::{
-    chart::{ChartError, ChartModel, SeriesHandle, SeriesKind, SeriesValueKind},
+    chart::{ChartError, ChartModel, PriceScaleId, SeriesHandle, SeriesKind, SeriesValueKind},
     data::{DataError, SeriesBuffer, SeriesIndexMap, SharedTimeDomain},
+    layout::{ChartLayout, LayoutOptions, PaneSpec},
     render::ChartVisibilityInvalidation,
+    scale::{PriceScaleRange, PriceScaleState},
     values::{FiniteValue, Ohlc},
 };
 use thiserror::Error;
@@ -16,6 +18,10 @@ use super::{
 };
 
 const RSI_PERIOD: usize = 14;
+const INITIAL_PRICE_MIN: f64 = 35.0;
+const INITIAL_PRICE_MAX: f64 = 75.0;
+const INITIAL_RSI_MIN: f64 = 0.0;
+const INITIAL_RSI_MAX: f64 = 100.0;
 
 /// Owns semantic series state and revision-keyed renderer snapshots for one chart.
 /// ChartModel is authoritative; buffers below are immutable paint caches rebuilt only
@@ -24,6 +30,8 @@ pub(crate) struct ChartWorkspaceData {
     chart: ChartModel,
     ohlc_series: SeriesHandle,
     rsi_series: SeriesHandle,
+    price_scale_id: PriceScaleId,
+    rsi_price_scale_id: PriceScaleId,
     ohlc_render_cache: SeriesBuffer<Ohlc>,
     ohlc_index_map: SeriesIndexMap,
     rsi_render_cache: SeriesBuffer<FiniteValue>,
@@ -43,9 +51,31 @@ impl ChartWorkspaceData {
         let observations = projected.ohlc_observations().observations().to_vec();
 
         let mut chart = ChartModel::new()?;
+        let primary_pane = chart.panes().primary_pane();
+        chart.set_pane_spec(PaneSpec::new(primary_pane, 3.0, 84.0).map_err(ChartError::Layout)?)?;
+        let rsi_pane = chart.add_pane(1.0, 48.0)?;
         let ohlc_series = chart.add_series(SeriesKind::Candlestick, SeriesValueKind::Ohlc)?;
         chart.set_ohlc_data(ohlc_series, observations)?;
+        let price_scale_id = chart
+            .price_scales()
+            .scale_for_series(ohlc_series)
+            .map_err(ChartError::PriceScale)?;
+        chart
+            .price_scale_state_mut(price_scale_id)?
+            .set_manual_range(
+                PriceScaleRange::new(INITIAL_PRICE_MIN, INITIAL_PRICE_MAX)
+                    .expect("the initial demo price range is valid"),
+            );
         let rsi_series = chart.add_series(SeriesKind::Line, SeriesValueKind::Scalar)?;
+        chart.move_series_to_pane(rsi_series, rsi_pane)?;
+        let rsi_scale_id = chart
+            .price_scales()
+            .scale_for_series(rsi_series)
+            .map_err(ChartError::PriceScale)?;
+        chart.price_scale_state_mut(rsi_scale_id)?.set_manual_range(
+            PriceScaleRange::new(INITIAL_RSI_MIN, INITIAL_RSI_MAX)
+                .expect("the initial RSI range is valid"),
+        );
         let rsi = project_relative_strength_index(
             chart
                 .data()
@@ -68,6 +98,8 @@ impl ChartWorkspaceData {
             chart,
             ohlc_series,
             rsi_series,
+            price_scale_id,
+            rsi_price_scale_id: rsi_scale_id,
             ohlc_render_cache: empty_ohlc,
             ohlc_index_map: empty_ohlc_index_map,
             rsi_render_cache: empty_rsi,
@@ -102,6 +134,17 @@ impl ChartWorkspaceData {
         self.chart.data().shared_time_domain()
     }
 
+    pub(crate) fn compute_layout(
+        &self,
+        width: f64,
+        height: f64,
+        options: LayoutOptions,
+    ) -> Result<ChartLayout, ChartWorkspaceDataError> {
+        self.chart
+            .compute_layout(width, height, options)
+            .map_err(ChartWorkspaceDataError::Chart)
+    }
+
     pub(crate) fn is_series_visible(&self, handle: SeriesHandle) -> Result<bool, ChartError> {
         self.chart.is_series_visible(handle)
     }
@@ -120,6 +163,34 @@ impl ChartWorkspaceData {
 
     pub(crate) fn rsi_handle(&self) -> SeriesHandle {
         self.rsi_series
+    }
+
+    pub(crate) fn price_scale_state(&self) -> Result<&PriceScaleState, ChartWorkspaceDataError> {
+        Ok(self
+            .chart
+            .price_scales()
+            .scale(self.price_scale_id)
+            .map(|scale| scale.state())
+            .map_err(ChartError::PriceScale)?)
+    }
+
+    pub(crate) fn rsi_price_scale_state(
+        &self,
+    ) -> Result<&PriceScaleState, ChartWorkspaceDataError> {
+        Ok(self
+            .chart
+            .price_scales()
+            .scale(self.rsi_price_scale_id)
+            .map(|scale| scale.state())
+            .map_err(ChartError::PriceScale)?)
+    }
+
+    pub(crate) fn price_scale_state_mut(
+        &mut self,
+    ) -> Result<&mut PriceScaleState, ChartWorkspaceDataError> {
+        self.chart
+            .price_scale_state_mut(self.price_scale_id)
+            .map_err(ChartWorkspaceDataError::Chart)
     }
 
     /// Applies retained chart-domain transitions to the app-owned viewport.
@@ -243,6 +314,38 @@ mod tests {
         assert_eq!(
             data.chart.series(data.rsi_series).unwrap().kind(),
             SeriesKind::Line
+        );
+
+        assert_eq!(
+            data.chart.pane_for_series(data.ohlc_series).unwrap(),
+            data.chart.panes().primary_pane()
+        );
+        assert_ne!(
+            data.chart.pane_for_series(data.ohlc_series).unwrap(),
+            data.chart.pane_for_series(data.rsi_series).unwrap()
+        );
+        assert_eq!(
+            data.chart
+                .price_scales()
+                .scale(data.price_scale_id)
+                .unwrap()
+                .state()
+                .range(),
+            Some(PriceScaleRange::new(INITIAL_PRICE_MIN, INITIAL_PRICE_MAX).unwrap())
+        );
+        let rsi_scale_id = data
+            .chart
+            .price_scales()
+            .scale_for_series(data.rsi_series)
+            .unwrap();
+        assert_eq!(
+            data.chart
+                .price_scales()
+                .scale(rsi_scale_id)
+                .unwrap()
+                .state()
+                .range(),
+            Some(PriceScaleRange::new(INITIAL_RSI_MIN, INITIAL_RSI_MAX).unwrap())
         );
         assert_eq!(data.shared_time_domain().len(), data.ohlc_series().len());
         assert_eq!(
